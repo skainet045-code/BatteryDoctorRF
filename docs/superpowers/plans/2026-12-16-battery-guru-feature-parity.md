@@ -1,3 +1,20 @@
+# Current implementation status
+
+Updated in branch `android-source-bootstrap`:
+
+- Implemented archive-derived pure Kotlin metrics and unit tests: used cycles, SOC-weighted wear, battery-side power, charge-counter capacity estimate and conservative health percentage gate.
+- Implemented normalized BatteryManager telemetry, SQLite sample/session storage with schema migration 1→2, local alert settings, edge-triggered threshold notification logic, user-started foreground monitoring and a Glance 2×1 widget.
+- Replaced placeholder Compose screens with live readings, charger source/system battery status, capacity input, cycle/wear summaries, monitoring controls and recent charge sessions.
+- Connected optional RuStore environment secrets to the release signing config.
+- Added archive audit, extracted feature map, notice inventory, design spec and this implementation plan.
+
+Verification so far:
+- 25 manual pure-Kotlin assertions pass for math, capacity/health gating and alert transitions.
+- The SQL partial unique index and SQLite migration shape were exercised with a local SQLite engine.
+- Android XML and the full Android Gradle build, Compose compilation, Glance widget installation, foreground-service runtime behavior and actual APK signing still require a completed Android CI/device run. Do not mark the project fully verified before that.
+- Deferred modules from the archive inventory: optional per-app usage / deep-sleep analytics, Bluetooth LE diagnostics, AOD, overlay, Quick Settings tile, overnight report and additional widget variants. Their special permissions and runtime behavior require separate opt-in implementation/testing.
+
+---
 # Battery Guru feature-informed integration Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

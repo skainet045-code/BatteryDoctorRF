@@ -46,7 +46,11 @@ class BatteryInfoWidget : GlanceAppWidget() {
                         )
                     )
                     Text(
-                        text = if (reading?.charging == true) "  Заряжается" else "  Аккумулятор",
+                        text = when {
+                            reading?.status == android.os.BatteryManager.BATTERY_STATUS_FULL -> "  Заряжен"
+                            reading?.charging == true -> "  Заряжается"
+                            else -> "  Аккумулятор"
+                        },
                         style = TextStyle(
                             color = ColorProvider(Color(0xFFD0D5DD)),
                             fontSize = 13.sp
@@ -55,6 +59,7 @@ class BatteryInfoWidget : GlanceAppWidget() {
                 }
                 val details = buildString {
                     append(reading?.temperatureC?.let { "Температура: ${it} °C" } ?: "Температура: нет данных")
+                    if (reading?.plugged == true) append("  ·  " + reading.chargerTypeLabel)
                     reading?.currentMicroAmps?.let { append("  ·  Ток: ${it / 1000} мА") }
                 }
                 Text(

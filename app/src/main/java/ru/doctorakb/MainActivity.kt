@@ -187,7 +187,7 @@ private fun DoctorApp() {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 when (selected) {
-                    Screen.CHARGE -> ChargeScreen(reading)
+                    Screen.CHARGE -> ChargeScreen(reading, estimatedCapacity)
                     Screen.HEALTH -> HealthScreen(
                         estimatedCapacity = estimatedCapacity,
                         designCapacityText = designCapacityText,
@@ -223,7 +223,7 @@ private fun DoctorApp() {
 }
 
 @Composable
-private fun ChargeScreen(reading: BatteryReading?) {
+private fun ChargeScreen(reading: BatteryReading?, estimatedCapacityMah: Double?) {
     val percent = reading?.percent
     Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
     Text(
@@ -249,11 +249,24 @@ private fun ChargeScreen(reading: BatteryReading?) {
     reading?.technology?.let { InfoCard("Химия / технология", it) }
     InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
     InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
-    InfoCard("Ток батареи", reading?.currentMicroAmps?.div(1000)?.toString()?.plus(" мА") ?: "Нет данных")
+    val currentMa = reading?.normalizedCurrentMilliAmps
+    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%.0f мА", it) } ?: "Нет данных")
     InfoCard(
         "Мощность на стороне АКБ",
-        reading?.powerMilliWatts?.toString()?.plus(" мВт") ?: "Нет достоверного показания"
+        reading?.powerWatts?.let { String.format(Locale.getDefault(), "%.2f Вт", it) }
+            ?: "Нет достоверного показания"
     )
+    val minutesTo80 = BatteryDiagnostics.minutesToTarget(percent, 80, estimatedCapacityMah, currentMa)
+    val minutesTo100 = BatteryDiagnostics.minutesToTarget(percent, 100, estimatedCapacityMah, currentMa)
+    InfoCard("До 80%", minutesTo80?.let(::formatDuration) ?: "Недостаточно данных для прогноза")
+    InfoCard("До 100%", minutesTo100?.let(::formatDuration) ?: "Недостаточно данных для прогноза")
+    if (reading?.plugType == BatteryManager.BATTERY_PLUGGED_USB) {
+        Text(
+            "Система определяет подключение как USB. Если ожидалась зарядка от сетевого адаптера, проверьте кабель, разъём и блок питания.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+    }
     Text(
         "Ток и мощность вычисляются по телеметрии самой батареи, если устройство её предоставляет. " +
             "Это не измерение мощности USB-входа зарядного устройства.",
@@ -451,6 +464,12 @@ private fun readCurrentBattery(context: Context): BatteryReading? {
 }
 
 private fun formatCycles(value: Double): String = String.format(Locale.US, "%.3f", value)
+
+private fun formatDuration(minutes: Long): String {
+    val hours = minutes / 60
+    val remainder = minutes % 60
+    return if (hours > 0) "$hours ч $remainder мин" else "$remainder мин"
+}
 
 private fun formatTime(timestamp: Long): String =
     SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))

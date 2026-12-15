@@ -26,6 +26,12 @@ class BatteryMathTest {
     }
 
     @Test
+    fun upperStateOfChargeBandsHaveTheirOwnWearWeights() {
+        assertEquals(0.25, BatteryMath.weightedWear(80, 90), 0.0001)
+        assertEquals(0.50, BatteryMath.weightedWear(90, 100), 0.0001)
+    }
+
+    @Test
     fun noChargeAddsNoCyclesOrWear() {
         assertEquals(0.0, BatteryMath.usedCycles(45, 45), 0.0001)
         assertEquals(0.0, BatteryMath.weightedWear(45, 45), 0.0001)

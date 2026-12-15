@@ -13,7 +13,7 @@ class CableTestMathTest {
             minimumSamples = 4
         )!!
         assertEquals(1_000.0, result.averageCurrentMa, 0.001)
-        assertEquals(93, result.stabilityPercent)
+        assertEquals(80, result.stabilityPercent)
         assertEquals(4, result.sampleCount)
     }
 

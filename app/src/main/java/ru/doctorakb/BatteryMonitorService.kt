@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.Locale
 
 /**
  * User-started foreground sampler. It records readings locally and evaluates
@@ -31,6 +33,9 @@ class BatteryMonitorService : Service() {
     private val sampleMutex = Mutex()
     private lateinit var batteryManager: BatteryManager
     private lateinit var store: BatteryStore
+    private var textToSpeech: TextToSpeech? = null
+    @Volatile private var speechReady = false
+    @Volatile private var speechClosed = false
     private var receiverRegistered = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -54,6 +59,14 @@ class BatteryMonitorService : Service() {
         batteryManager = getSystemService(BatteryManager::class.java)
         store = BatteryStore(applicationContext)
         BatteryNotifications.createChannels(this)
+        speechClosed = false
+        textToSpeech = TextToSpeech(applicationContext) { status ->
+            if (status == TextToSpeech.SUCCESS && !speechClosed) {
+                val languageStatus = textToSpeech?.setLanguage(Locale("ru", "RU"))
+                speechReady = languageStatus != TextToSpeech.LANG_MISSING_DATA &&
+                    languageStatus != TextToSpeech.LANG_NOT_SUPPORTED
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -113,11 +126,15 @@ class BatteryMonitorService : Service() {
             try {
                 sampleMutex.withLock {
                     store.record(reading)
-                    BatteryNotifications.evaluate(
+                    val alertSettings = BatteryAlertSettings.load(applicationContext)
+                    val spokenMessages = BatteryNotifications.evaluate(
                         applicationContext,
                         reading,
-                        BatteryAlertSettings.load(applicationContext)
+                        alertSettings
                     )
+                    if (alertSettings.voiceAlertsEnabled) {
+                        spokenMessages.forEach(::speakAlert)
+                    }
                     val updated = BatteryNotifications.buildOngoing(applicationContext, reading)
                     getSystemService(android.app.NotificationManager::class.java)
                         .notify(BatteryNotifications.MONITOR_NOTIFICATION_ID, updated)
@@ -131,7 +148,17 @@ class BatteryMonitorService : Service() {
         }
     }
 
+    private fun speakAlert(message: String) {
+        if (!speechReady || speechClosed) return
+        textToSpeech?.speak(message, TextToSpeech.QUEUE_ADD, null, "doctor-akb-alert")
+    }
+
     override fun onDestroy() {
+        speechClosed = true
+        speechReady = false
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
         mainHandler.removeCallbacks(periodicSampler)
         if (receiverRegistered) {
             try {

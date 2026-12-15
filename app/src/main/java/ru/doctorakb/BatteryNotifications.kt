@@ -62,7 +62,8 @@ object BatteryNotifications {
             .build()
     }
 
-    fun evaluate(context: Context, reading: BatteryReading, settings: BatteryAlertSettings) {
+    fun evaluate(context: Context, reading: BatteryReading, settings: BatteryAlertSettings): List<String> {
+        val spokenMessages = mutableListOf<String>()
         val prefs = context.getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE)
         val manager = context.getSystemService(NotificationManager::class.java)
         val percent = reading.percent
@@ -80,7 +81,10 @@ object BatteryNotifications {
                 triggered = settings.highChargeEnabled && reading.plugged && percent >= settings.highChargePercent,
                 reset = !settings.highChargeEnabled || !reading.plugged || percent <= settings.highChargePercent - 2
             )
-            if (high) postAlert(manager, context, ALERT_HIGH_ID, "Достигнут предел зарядки", "Уровень заряда достиг $percent%.")
+            if (high) {
+                postAlert(manager, context, ALERT_HIGH_ID, "Достигнут предел зарядки", "Уровень заряда достиг $percent%.")
+                spokenMessages += "Достигнут установленный предел зарядки: $percent процентов."
+            }
         } else {
             clearLatchIfDisabled(prefs, "latch_low", settings.lowBatteryEnabled)
             clearLatchIfDisabled(prefs, "latch_high", settings.highChargeEnabled)
@@ -93,11 +97,14 @@ object BatteryNotifications {
                 triggered = settings.highTemperatureEnabled && temperature >= settings.highTemperatureC,
                 reset = !settings.highTemperatureEnabled || temperature <= settings.highTemperatureC - 2
             )
-            if (hot) postAlert(
-                manager, context, ALERT_TEMPERATURE_ID,
-                "Повышенная температура АКБ",
-                "Температура батареи достигла ${temperature.toInt()} °C."
-            )
+            if (hot) {
+                postAlert(
+                    manager, context, ALERT_TEMPERATURE_ID,
+                    "Повышенная температура АКБ",
+                    "Температура батареи достигла ${temperature.toInt()} °C."
+                )
+                spokenMessages += "Внимание. Высокая температура аккумулятора: ${temperature.toInt()} градусов."
+            }
         } else clearLatchIfDisabled(prefs, "latch_hot", settings.highTemperatureEnabled)
 
         val full = transition(
@@ -112,6 +119,7 @@ object BatteryNotifications {
             "Батарея полностью заряжена",
             "Устройство сообщило о завершении зарядки."
         )
+        return spokenMessages
     }
 
     private fun transition(

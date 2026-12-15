@@ -482,6 +482,17 @@ private fun ControlScreen(
         checked = settings.fullChargeEnabled,
         onCheckedChange = { onSettingsChange(settings.copy(fullChargeEnabled = it)) }
     )
+    AlertSwitch(
+        title = "Голосовые оповещения",
+        checked = settings.voiceAlertsEnabled,
+        onCheckedChange = { onSettingsChange(settings.copy(voiceAlertsEnabled = it)) }
+    )
+    Text(
+        "Русская речь при достижении установленного предела заряда (по умолчанию 80%) и при перегреве. " +
+            "Работает, когда включён мониторинг и на устройстве доступны голосовые данные русского языка.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
     Text(
         "Мониторинг запускается пользователем и показывает постоянное уведомление. " +
             "Сбор и хранение измерений выполняются локально.",

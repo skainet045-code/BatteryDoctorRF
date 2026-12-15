@@ -4,7 +4,7 @@
 
 ## Исходный проект
 
-Полная структура Kotlin/Gradle-проекта находится в архиве [DoctorAKB-source.zip](./DoctorAKB-source.zip). Для локальной разработки скачайте и распакуйте архив, затем откройте папку `DoctorAKB` в Android Studio.
+Полная структура Kotlin/Gradle-проекта находится в [DoctorAKB-source.tar.xz](./DoctorAKB-source.tar.xz). Для разработки распакуйте архив и откройте папку `DoctorAKB` в Android Studio. Также подготовлен локальный ZIP-архив.
 
 ## Стек
 

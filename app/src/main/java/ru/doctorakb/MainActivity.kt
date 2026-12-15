@@ -238,11 +238,15 @@ private fun ChargeScreen(reading: BatteryReading?) {
     )
     val status = when {
         reading == null -> "Нет данных от системы"
+        reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"
         reading.charging -> "Идёт зарядка"
         reading.plugged -> "Подключено питание"
         else -> "Разряжается"
     }
     InfoCard("Состояние", status)
+    InfoCard("Источник питания", reading?.chargerTypeLabel ?: "Нет данных")
+    InfoCard("Состояние батареи", reading?.batteryHealthLabel ?: "Нет данных")
+    reading?.technology?.let { InfoCard("Химия / технология", it) }
     InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
     InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
     InfoCard("Ток батареи", reading?.currentMicroAmps?.div(1000)?.toString()?.plus(" мА") ?: "Нет данных")
@@ -288,8 +292,8 @@ private fun HealthScreen(
         singleLine = true
     )
     Button(onClick = onSaveDesignCapacity) { Text("Сохранить ёмкость") }
-    InfoCard("Использовано циклов", formatCycles(sessions.sumOf { it.usedCycles }))
-    InfoCard("Взвешенный износ", formatCycles(sessions.sumOf { it.weightedWear }))
+    InfoCard("Использовано циклов (100 последних сессий)", formatCycles(sessions.sumOf { it.usedCycles }))
+    InfoCard("Взвешенный износ (100 последних сессий)", formatCycles(sessions.sumOf { it.weightedWear }))
     Text(
         "Значения циклов и износа рассчитываются по диапазонам уровня заряда. Оценка ёмкости — приблизительная " +
             "и доступна только при наличии счётчика заряда в Android; она не является заводской диагностикой.",
@@ -411,8 +415,12 @@ private fun HistoryScreen(sessions: List<ChargeSession>) {
                             (session.endPercent?.toString() ?: "…") + "%",
                         style = MaterialTheme.typography.titleLarge
                     )
-                    Text("Использовано циклов: " + formatCycles(session.usedCycles))
-                    Text("Взвешенный износ: " + formatCycles(session.weightedWear))
+                    if (session.endedAt != null) {
+                        Text("Использовано циклов: " + formatCycles(session.usedCycles))
+                        Text("Взвешенный износ: " + formatCycles(session.weightedWear))
+                    } else {
+                        Text("Итог циклов и износа будет рассчитан после отключения питания.")
+                    }
                     session.maxTemperatureC?.let { Text("Максимальная температура: " + it + " °C") }
                     session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: " + it + " мВт") }
                     session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: " + it.toInt() + " мА·ч") }

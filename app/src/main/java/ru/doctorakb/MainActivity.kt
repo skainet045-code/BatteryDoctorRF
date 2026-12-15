@@ -187,7 +187,10 @@ private fun DoctorApp() {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 when (selected) {
-                    Screen.CHARGE -> ChargeScreen(reading, estimatedCapacity)
+                    Screen.CHARGE -> ChargeScreen(
+                        reading,
+                        BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity, settings.dualCellEnabled)
+                    )
                     Screen.HEALTH -> HealthScreen(
                         estimatedCapacity = estimatedCapacity,
                         designCapacityText = designCapacityText,
@@ -205,7 +208,9 @@ private fun DoctorApp() {
                             }
                         },
                         designCapacityError = designCapacityError,
-                        sessions = sessions
+                        sessions = sessions,
+                        dualCellEnabled = settings.dualCellEnabled,
+                        onDualCellChange = { saveSettings(settings.copy(dualCellEnabled = it)) }
                     )
                     Screen.CONTROL -> ControlScreen(
                         monitoring = monitoring,
@@ -282,17 +287,30 @@ private fun HealthScreen(
     onDesignCapacityChange: (String) -> Unit,
     onSaveDesignCapacity: () -> Unit,
     designCapacityError: Boolean,
-    sessions: List<ChargeSession>
+    sessions: List<ChargeSession>,
+    dualCellEnabled: Boolean,
+    onDualCellChange: (Boolean) -> Unit
 ) {
-    val designCapacity = designCapacityText.toIntOrNull()
-    val health = BatterySessionMath.healthPercent(estimatedCapacity, designCapacity)
+    val effectiveEstimatedCapacity = BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity, dualCellEnabled)
+    val effectiveDesignCapacity = BatteryDiagnostics.effectiveCapacityMah(designCapacityText.toIntOrNull()?.toDouble(), dualCellEnabled)?.toInt()
+    val health = BatterySessionMath.healthPercent(effectiveEstimatedCapacity, effectiveDesignCapacity)
     Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
     InfoCard(
         "Оценка доступной ёмкости",
-        estimatedCapacity?.let { it.toInt().toString() + " мА·ч" }
+        effectiveEstimatedCapacity?.let { it.toInt().toString() + " мА·ч" }
             ?: "Недостаточно данных: нужны минимум три зарядные сессии со счётчиком заряда"
     )
     InfoCard("Оценка относительно проектной ёмкости", health?.toString()?.plus("%") ?: "Пока не рассчитана")
+    AlertSwitch(
+        title = "Двухъячеечная батарея (×2)",
+        checked = dualCellEnabled,
+        onCheckedChange = onDualCellChange
+    )
+    Text(
+        "Включайте вручную, только если значения счётчика и проектной ёмкости указаны для одной ячейки. Автоопределение не выполняется.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
     OutlinedTextField(
         value = designCapacityText,
         onValueChange = onDesignCapacityChange,

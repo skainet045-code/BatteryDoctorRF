@@ -11,6 +11,9 @@ data class BatteryReading(
     val currentMicroAmps: Long?,
     val chargeCounterMicroAh: Long?,
     val plugged: Boolean,
+    val plugType: Int,
+    val batteryHealth: Int,
+    val technology: String?,
     val status: Int
 ) {
     val charging: Boolean
@@ -22,6 +25,25 @@ data class BatteryReading(
             currentMicroAmps ?: Long.MIN_VALUE,
             voltageMilliVolts ?: 0
         )
+
+    val chargerTypeLabel: String
+        get() = when (plugType) {
+            BatteryManager.BATTERY_PLUGGED_AC -> "Сетевой адаптер"
+            BatteryManager.BATTERY_PLUGGED_USB -> "USB"
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Беспроводная зарядка"
+            BatteryManager.BATTERY_PLUGGED_DOCK -> "Док-станция"
+            else -> if (plugged) "Другой источник" else "Не подключено"
+        }
+
+    val batteryHealthLabel: String
+        get() = when (batteryHealth) {
+            BatteryManager.BATTERY_HEALTH_GOOD -> "Норма"
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Перегрев"
+            BatteryManager.BATTERY_HEALTH_DEAD -> "Неисправность"
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Перенапряжение"
+            BatteryManager.BATTERY_HEALTH_COLD -> "Слишком низкая температура"
+            else -> "Нет данных"
+        }
 
     companion object {
         fun fromBatteryIntent(
@@ -35,6 +57,7 @@ data class BatteryReading(
             val voltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
             val current = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
             val chargeCounter = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+            val plugType = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
 
             return BatteryReading(
                 recordedAt = recordedAt,
@@ -47,7 +70,10 @@ data class BatteryReading(
                 voltageMilliVolts = voltage.takeIf { it > 0 },
                 currentMicroAmps = current.takeIf { it != Int.MIN_VALUE }?.toLong(),
                 chargeCounterMicroAh = chargeCounter.takeIf { it != Int.MIN_VALUE && it > 0 }?.toLong(),
-                plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
+                plugged = plugType != 0,
+                plugType = plugType,
+                batteryHealth = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN),
+                technology = intent.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY),
                 status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
             )
         }

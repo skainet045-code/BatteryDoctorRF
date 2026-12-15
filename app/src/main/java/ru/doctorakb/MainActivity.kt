@@ -1,22 +1,62 @@
 package ru.doctorakb
 
+import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.*
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,66 +66,356 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Screen(val title: String) {
-    CHARGE("Зарядка"), HEALTH("Здоровье АКБ"), CONTROL("Контроль"), HISTORY("История")
+    CHARGE("Зарядка"),
+    HEALTH("Здоровье АКБ"),
+    CONTROL("Контроль"),
+    HISTORY("История")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun DoctorApp() {
-    var selected by remember { mutableStateOf(Screen.CHARGE) }
     val context = LocalContext.current
-    val battery = remember {
-        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val temp = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
-        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-        BatterySnapshot(if (level >= 0 && scale > 0) level * 100 / scale else 0, temp / 10f,
-            status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
+    var selected by remember { mutableStateOf(Screen.CHARGE) }
+    var reading by remember { mutableStateOf(readCurrentBattery(context)) }
+    var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
+    var estimatedCapacity by remember { mutableStateOf<Double?>(null) }
+    var settings by remember { mutableStateOf(BatteryAlertSettings.load(context)) }
+    var monitoring by remember { mutableStateOf(BatteryAlertSettings.isMonitoringEnabled(context)) }
+    var designCapacityText by remember {
+        mutableStateOf(BatteryAlertSettings.designCapacityMah(context)?.toString() ?: "")
     }
+    var notificationPermissionGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var designCapacityError by remember { mutableStateOf(false) }
+
+    fun saveSettings(next: BatteryAlertSettings) {
+        settings = next
+        next.save(context)
+    }
+
+    fun startMonitoringService() {
+        val intent = Intent(context, BatteryMonitorService::class.java)
+            .setAction(BatteryMonitorService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
+        }
+        BatteryAlertSettings.setMonitoringEnabled(context, true)
+        monitoring = true
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationPermissionGranted = granted
+        startMonitoringService()
+    }
+
+    fun requestMonitoringStart() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            startMonitoringService()
+        }
+    }
+
+    fun stopMonitoring() {
+        context.startService(
+            Intent(context, BatteryMonitorService::class.java)
+                .setAction(BatteryMonitorService.ACTION_STOP)
+        )
+        BatteryAlertSettings.setMonitoringEnabled(context, false)
+        monitoring = false
+    }
+
+    LaunchedEffect(context) {
+        while (true) {
+            reading = readCurrentBattery(context)
+            val data = withContext(Dispatchers.IO) {
+                BatteryStore(context).use { store ->
+                    Triple(store.recentSessions(100), store.estimatedCapacityMah(), store.latestReading())
+                }
+            }
+            sessions = data.first
+            estimatedCapacity = data.second
+            if (reading == null) reading = data.third
+            monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
+            delay(5_000)
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
             topBar = { TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
             bottomBar = {
                 NavigationBar {
                     Screen.entries.forEach { screen ->
-                        NavigationBarItem(selected == screen, onClick = { selected = screen },
-                            icon = { Icon(when(screen) {
-                                Screen.CHARGE -> Icons.Default.Bolt
-                                Screen.HEALTH -> Icons.Default.Favorite
-                                Screen.CONTROL -> Icons.Default.Tune
-                                Screen.HISTORY -> Icons.Default.History
-                            }, contentDescription = screen.title) }, label = { Text(screen.title) })
+                        NavigationBarItem(
+                            selected = selected == screen,
+                            onClick = { selected = screen },
+                            icon = {
+                                Icon(
+                                    imageVector = when (screen) {
+                                        Screen.CHARGE -> Icons.Default.Bolt
+                                        Screen.HEALTH -> Icons.Default.Favorite
+                                        Screen.CONTROL -> Icons.Default.Tune
+                                        Screen.HISTORY -> Icons.Default.History
+                                    },
+                                    contentDescription = screen.title
+                                )
+                            },
+                            label = { Text(screen.title) }
+                        )
                     }
                 }
             }
         ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 when (selected) {
-                    Screen.CHARGE -> {
-                        Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
-                        Text("${battery.percent}%", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
-                        LinearProgressIndicator(progress = { battery.percent / 100f }, modifier = Modifier.fillMaxWidth())
-                        InfoCard("Состояние", if (battery.charging) "Идёт зарядка" else "Не заряжается")
-                        InfoCard("Температура АКБ", if (battery.temperature >= 0) "${battery.temperature} °C" else "Нет данных")
-                        InfoCard("Мощность", "Нет достоверного показания")
-                        Text("Мощность USB не измеряется напрямую Android. Значение зависит от доступных датчиков устройства.")
-                    }
-                    Screen.HEALTH -> {
-                        Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
-                        InfoCard("Оценка ёмкости", "Недостаточно данных для расчёта")
-                        Text("Для оценки износа требуется сравнение счётчика заряда с проектной ёмкостью. Доступность зависит от производителя.")
-                    }
-                    Screen.CONTROL -> {
-                        Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
-                        InfoCard("Мониторинг", "Пока не запущен")
-                        Text("Фоновый мониторинг и уведомления будут доступны в следующем этапе реализации.")
-                    }
-                    Screen.HISTORY -> {
-                        Text("История зарядок", style = MaterialTheme.typography.headlineSmall)
-                        InfoCard("Сессии", "История пока пуста")
-                    }
+                    Screen.CHARGE -> ChargeScreen(reading)
+                    Screen.HEALTH -> HealthScreen(
+                        estimatedCapacity = estimatedCapacity,
+                        designCapacityText = designCapacityText,
+                        onDesignCapacityChange = {
+                            designCapacityText = it
+                            designCapacityError = false
+                        },
+                        onSaveDesignCapacity = {
+                            val value = designCapacityText.toIntOrNull()
+                            if (value != null && value in 500..20_000) {
+                                BatteryAlertSettings.setDesignCapacityMah(context, value)
+                                designCapacityError = false
+                            } else {
+                                designCapacityError = true
+                            }
+                        },
+                        designCapacityError = designCapacityError,
+                        sessions = sessions
+                    )
+                    Screen.CONTROL -> ControlScreen(
+                        monitoring = monitoring,
+                        settings = settings,
+                        notificationPermissionGranted = notificationPermissionGranted,
+                        onStart = { requestMonitoringStart() },
+                        onStop = { stopMonitoring() },
+                        onSettingsChange = { saveSettings(it) }
+                    )
+                    Screen.HISTORY -> HistoryScreen(sessions)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChargeScreen(reading: BatteryReading?) {
+    val percent = reading?.percent
+    Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
+    Text(
+        text = if (percent == null) "Нет данных" else percent.toString() + "%",
+        style = MaterialTheme.typography.displayLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold
+    )
+    LinearProgressIndicator(
+        progress = { (percent ?: 0) / 100f },
+        modifier = Modifier.fillMaxWidth()
+    )
+    val status = when {
+        reading == null -> "Нет данных от системы"
+        reading.charging -> "Идёт зарядка"
+        reading.plugged -> "Подключено питание"
+        else -> "Разряжается"
+    }
+    InfoCard("Состояние", status)
+    InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
+    InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
+    InfoCard("Ток батареи", reading?.currentMicroAmps?.div(1000)?.toString()?.plus(" мА") ?: "Нет данных")
+    InfoCard(
+        "Мощность на стороне АКБ",
+        reading?.powerMilliWatts?.toString()?.plus(" мВт") ?: "Нет достоверного показания"
+    )
+    Text(
+        "Ток и мощность вычисляются по телеметрии самой батареи, если устройство её предоставляет. " +
+            "Это не измерение мощности USB-входа зарядного устройства.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
+}
+
+@Composable
+private fun HealthScreen(
+    estimatedCapacity: Double?,
+    designCapacityText: String,
+    onDesignCapacityChange: (String) -> Unit,
+    onSaveDesignCapacity: () -> Unit,
+    designCapacityError: Boolean,
+    sessions: List<ChargeSession>
+) {
+    val designCapacity = designCapacityText.toIntOrNull()
+    val health = BatterySessionMath.healthPercent(estimatedCapacity, designCapacity)
+    Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
+    InfoCard(
+        "Оценка доступной ёмкости",
+        estimatedCapacity?.let { it.toInt().toString() + " мА·ч" }
+            ?: "Недостаточно данных: нужны минимум три зарядные сессии со счётчиком заряда"
+    )
+    InfoCard("Оценка относительно проектной ёмкости", health?.toString()?.plus("%") ?: "Пока не рассчитана")
+    OutlinedTextField(
+        value = designCapacityText,
+        onValueChange = onDesignCapacityChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Проектная ёмкость, мА·ч") },
+        supportingText = {
+            Text(if (designCapacityError) "Введите значение от 500 до 20 000 мА·ч" else "Укажите ёмкость из характеристик устройства")
+        },
+        isError = designCapacityError,
+        singleLine = true
+    )
+    Button(onClick = onSaveDesignCapacity) { Text("Сохранить ёмкость") }
+    InfoCard("Использовано циклов", formatCycles(sessions.sumOf { it.usedCycles }))
+    InfoCard("Взвешенный износ", formatCycles(sessions.sumOf { it.weightedWear }))
+    Text(
+        "Значения циклов и износа рассчитываются по диапазонам уровня заряда. Оценка ёмкости — приблизительная " +
+            "и доступна только при наличии счётчика заряда в Android; она не является заводской диагностикой.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
+}
+
+@Composable
+private fun ControlScreen(
+    monitoring: Boolean,
+    settings: BatteryAlertSettings,
+    notificationPermissionGranted: Boolean,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onSettingsChange: (BatteryAlertSettings) -> Unit
+) {
+    Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
+    InfoCard("Мониторинг", if (monitoring) "Активен" else "Остановлен")
+    Button(onClick = if (monitoring) onStop else onStart) {
+        Text(if (monitoring) "Остановить мониторинг" else "Запустить мониторинг")
+    }
+    if (!notificationPermissionGranted) {
+        Text(
+            "Разрешение на уведомления отключено. Мониторинг может работать, но оповещения в шторке будут недоступны.",
+            color = MaterialTheme.colorScheme.secondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+    Spacer(Modifier.height(4.dp))
+    Text("Пороги оповещений", style = MaterialTheme.typography.titleLarge)
+    AlertSwitch(
+        title = "Низкий уровень заряда",
+        checked = settings.lowBatteryEnabled,
+        onCheckedChange = { onSettingsChange(settings.copy(lowBatteryEnabled = it)) }
+    )
+    Text("Оповещать при заряде " + settings.lowBatteryPercent + "% или ниже")
+    Slider(
+        value = settings.lowBatteryPercent.toFloat(),
+        onValueChange = { onSettingsChange(settings.copy(lowBatteryPercent = it.toInt())) },
+        valueRange = 5f..50f,
+        steps = 44,
+        enabled = settings.lowBatteryEnabled
+    )
+    AlertSwitch(
+        title = "Предел зарядки",
+        checked = settings.highChargeEnabled,
+        onCheckedChange = { onSettingsChange(settings.copy(highChargeEnabled = it)) }
+    )
+    Text("Оповещать при достижении " + settings.highChargePercent + "%")
+    Slider(
+        value = settings.highChargePercent.toFloat(),
+        onValueChange = { onSettingsChange(settings.copy(highChargePercent = it.toInt())) },
+        valueRange = 50f..100f,
+        steps = 49,
+        enabled = settings.highChargeEnabled
+    )
+    AlertSwitch(
+        title = "Высокая температура",
+        checked = settings.highTemperatureEnabled,
+        onCheckedChange = { onSettingsChange(settings.copy(highTemperatureEnabled = it)) }
+    )
+    Text("Оповещать от " + settings.highTemperatureC + " °C")
+    Slider(
+        value = settings.highTemperatureC.toFloat(),
+        onValueChange = { onSettingsChange(settings.copy(highTemperatureC = it.toInt())) },
+        valueRange = 35f..60f,
+        steps = 24,
+        enabled = settings.highTemperatureEnabled
+    )
+    AlertSwitch(
+        title = "Полная зарядка",
+        checked = settings.fullChargeEnabled,
+        onCheckedChange = { onSettingsChange(settings.copy(fullChargeEnabled = it)) }
+    )
+    Text(
+        "Мониторинг запускается пользователем и показывает постоянное уведомление. " +
+            "Сбор и хранение измерений выполняются локально.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
+}
+
+@Composable
+private fun AlertSwitch(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(title, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun HistoryScreen(sessions: List<ChargeSession>) {
+    Text("История зарядок", style = MaterialTheme.typography.headlineSmall)
+    InfoCard("Сохранено сессий", sessions.size.toString())
+    if (sessions.isEmpty()) {
+        Text(
+            "История начнёт заполняться после включения мониторинга и первой зарядной сессии.",
+            color = MaterialTheme.colorScheme.secondary
+        )
+    } else {
+        sessions.forEach { session ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val endTime = session.endedAt?.let { formatTime(it) } ?: "идёт сейчас"
+                    Text(
+                        text = formatTime(session.startedAt) + " — " + endTime,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Text(
+                        text = session.startPercent.toString() + "% → " +
+                            (session.endPercent?.toString() ?: "…") + "%",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text("Использовано циклов: " + formatCycles(session.usedCycles))
+                    Text("Взвешенный износ: " + formatCycles(session.weightedWear))
+                    session.maxTemperatureC?.let { Text("Максимальная температура: " + it + " °C") }
+                    session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: " + it + " мВт") }
+                    session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: " + it.toInt() + " мА·ч") }
                 }
             }
         }
@@ -96,10 +426,23 @@ private fun DoctorApp() {
 private fun InfoCard(title: String, value: String) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary
+            )
             Text(value, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
-private data class BatterySnapshot(val percent: Int, val temperature: Float, val charging: Boolean)
+private fun readCurrentBattery(context: Context): BatteryReading? {
+    val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+    val manager = context.getSystemService(BatteryManager::class.java) ?: return null
+    return BatteryReading.fromBatteryIntent(manager, intent)
+}
+
+private fun formatCycles(value: Double): String = String.format(Locale.US, "%.3f", value)
+
+private fun formatTime(timestamp: Long): String =
+    SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))

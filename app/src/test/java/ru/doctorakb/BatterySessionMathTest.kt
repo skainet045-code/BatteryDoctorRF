@@ -1,0 +1,41 @@
+package ru.doctorakb
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class BatterySessionMathTest {
+    @Test
+    fun estimatesFullCapacityFromCounterDeltaAndSocDelta() {
+        assertEquals(
+            3_000.0,
+            BatterySessionMath.estimateCapacityMah(
+                startChargeCounterMicroAh = 1_000_000L,
+                endChargeCounterMicroAh = 1_300_000L,
+                startPercent = 50,
+                endPercent = 60
+            )!!,
+            0.001
+        )
+    }
+
+    @Test
+    fun refusesSmallSocChanges() {
+        assertNull(
+            BatterySessionMath.estimateCapacityMah(1_000_000L, 1_030_000L, 50, 53)
+        )
+    }
+
+    @Test
+    fun refusesMissingOrDecreasingChargeCounter() {
+        assertNull(BatterySessionMath.estimateCapacityMah(null, 1_300_000L, 50, 60))
+        assertNull(BatterySessionMath.estimateCapacityMah(1_300_000L, 1_000_000L, 50, 60))
+    }
+
+    @Test
+    fun healthPercentUsesConfiguredDesignCapacityAndClampsToOneHundred() {
+        assertEquals(90, BatterySessionMath.healthPercent(4_500.0, 5_000))
+        assertEquals(100, BatterySessionMath.healthPercent(5_500.0, 5_000))
+        assertNull(BatterySessionMath.healthPercent(4_500.0, null))
+    }
+}

@@ -42,7 +42,7 @@ class BatteryMonitorService : Service() {
 
     private val periodicSampler = object : Runnable {
         override fun run() {
-            val sticky = registerBatteryReceiverIfNeeded()
+            val sticky = readStickyBatteryIntent()
             if (sticky != null) recordReading(sticky)
             mainHandler.postDelayed(this, SAMPLE_INTERVAL_MS)
         }
@@ -86,6 +86,11 @@ class BatteryMonitorService : Service() {
         mainHandler.removeCallbacks(periodicSampler)
         mainHandler.postDelayed(periodicSampler, SAMPLE_INTERVAL_MS)
         return START_STICKY
+    }
+
+    private fun readStickyBatteryIntent(): Intent? {
+        @Suppress("DEPRECATION")
+        return registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     }
 
     private fun registerBatteryReceiverIfNeeded(): Intent? {

@@ -81,6 +81,8 @@ private fun DoctorApp() {
     var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
     var estimatedCapacity by remember { mutableStateOf<Double?>(null) }
     var settings by remember { mutableStateOf(BatteryAlertSettings.load(context)) }
+    val cableRepository = remember(context) { CableTestRepository(context) }
+    var cableRecords by remember { mutableStateOf(cableRepository.load()) }
     var monitoring by remember { mutableStateOf(BatteryAlertSettings.isMonitoringEnabled(context)) }
     var designCapacityText by remember {
         mutableStateOf(BatteryAlertSettings.designCapacityMah(context)?.toString() ?: "")
@@ -218,7 +220,9 @@ private fun DoctorApp() {
                         notificationPermissionGranted = notificationPermissionGranted,
                         onStart = { requestMonitoringStart() },
                         onStop = { stopMonitoring() },
-                        onSettingsChange = { saveSettings(it) }
+                        onSettingsChange = { saveSettings(it) },
+                        cableRecords = cableRecords,
+                        onSaveCableTest = { cableRecords = cableRepository.save(it) }
                     )
                     Screen.HISTORY -> HistoryScreen(sessions)
                 }
@@ -340,9 +344,12 @@ private fun ControlScreen(
     notificationPermissionGranted: Boolean,
     onStart: () -> Unit,
     onStop: () -> Unit,
-    onSettingsChange: (BatteryAlertSettings) -> Unit
+    onSettingsChange: (BatteryAlertSettings) -> Unit,
+    cableRecords: List<CableTestRecord>,
+    onSaveCableTest: (CableTestRecord) -> Unit
 ) {
     Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
+    CableTestPanel(records = cableRecords, onSave = onSaveCableTest)
     InfoCard("Мониторинг", if (monitoring) "Активен" else "Остановлен")
     Button(onClick = if (monitoring) onStop else onStart) {
         Text(if (monitoring) "Остановить мониторинг" else "Запустить мониторинг")
@@ -406,6 +413,107 @@ private fun ControlScreen(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
+}
+
+
+@Composable
+private fun CableTestPanel(
+    records: List<CableTestRecord>,
+    onSave: (CableTestRecord) -> Unit
+) {
+    val context = LocalContext.current
+    var testName by remember { mutableStateOf("") }
+    var running by remember { mutableStateOf(false) }
+    var secondsLeft by remember { mutableStateOf(30) }
+    var samples by remember { mutableStateOf(emptyList<Double>()) }
+    var evaluation by remember { mutableStateOf<CableTestEvaluation?>(null) }
+
+    LaunchedEffect(running) {
+        if (running) {
+            val collected = mutableListOf<Double>()
+            samples = emptyList()
+            evaluation = null
+            secondsLeft = 30
+            repeat(30) { second ->
+                val current = readCurrentBattery(context)?.normalizedCurrentMilliAmps
+                if (current != null && current > 0.0) {
+                    collected.add(current)
+                    samples = collected.toList()
+                }
+                delay(1_000)
+                secondsLeft = 29 - second
+            }
+            evaluation = CableTestMath.evaluate(collected, minimumSamples = 10)
+            running = false
+        }
+    }
+
+    Text("Тест кабеля и зарядного устройства", style = MaterialTheme.typography.titleLarge)
+    Text(
+        "Измерение длится 30 секунд. Сравнивайте результаты на одном телефоне при одинаковом уровне заряда и температуре.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
+    OutlinedTextField(
+        value = testName,
+        onValueChange = { testName = it.take(40) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text("Название кабеля / адаптера") },
+        singleLine = true,
+        enabled = !running
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { running = true }, enabled = !running) {
+            Text("Начать 30-секундный тест")
+        }
+        if (running) {
+            Button(onClick = { running = false }) { Text("Остановить") }
+        }
+    }
+    if (running) {
+        Text("Осталось: $secondsLeft с · пригодных замеров: ${samples.size}")
+    }
+    evaluation?.let { result ->
+        InfoCard("Средний ток батареи", String.format(Locale.getDefault(), "%.0f мА", result.averageCurrentMa))
+        InfoCard("Стабильность показаний", result.stabilityPercent.toString() + "%")
+        Text("Оценка описывает стабильность тока батареи, а не качество USB-кабеля и не мощность на USB-входе.")
+        Button(
+            onClick = {
+                val record = CableTestMath.createRecord(
+                    name = testName,
+                    averageCurrentMa = result.averageCurrentMa,
+                    stabilityPercent = result.stabilityPercent,
+                    sampleCount = result.sampleCount,
+                    recordedAt = System.currentTimeMillis()
+                )
+                if (record != null) {
+                    onSave(record)
+                    evaluation = null
+                    testName = ""
+                }
+            },
+            enabled = testName.isNotBlank()
+        ) { Text("Сохранить результат") }
+    }
+    if (!running && samples.isNotEmpty() && evaluation == null) {
+        Text(
+            "Недостаточно достоверных замеров для результата. Проверьте, что зарядка подключена, и повторите тест.",
+            color = MaterialTheme.colorScheme.secondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+    if (records.isNotEmpty()) {
+        Text("Сравнение сохранённых результатов", style = MaterialTheme.typography.titleMedium)
+        records.forEachIndexed { index, record ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${index + 1}. ${record.name}", fontWeight = FontWeight.SemiBold)
+                    Text("Стабильность: ${record.stabilityPercent}% · средний ток АКБ: ${record.averageCurrentMa.toInt()} мА")
+                    Text("Замеров: ${record.sampleCount}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
 }
 
 @Composable

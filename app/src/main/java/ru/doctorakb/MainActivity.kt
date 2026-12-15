@@ -4,10 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.content.pm.PackageManager
+import android.app.PictureInPictureParams
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -59,9 +62,33 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private var pipMode by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { DoctorApp() }
+        setContent {
+            DoctorApp(
+                pipMode = pipMode,
+                onEnterPip = { enterBatteryPictureInPicture() }
+            )
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipMode = isInPictureInPictureMode
+    }
+
+    private fun enterBatteryPictureInPicture() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val params = PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        }
     }
 }
 
@@ -74,7 +101,7 @@ private enum class Screen(val title: String) {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun DoctorApp() {
+private fun DoctorApp(pipMode: Boolean, onEnterPip: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(Screen.CHARGE) }
     var reading by remember { mutableStateOf(readCurrentBattery(context)) }
@@ -156,9 +183,9 @@ private fun DoctorApp() {
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
-            topBar = { TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
+            topBar = { if (!pipMode) TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
             bottomBar = {
-                NavigationBar {
+                if (!pipMode) NavigationBar {
                     Screen.entries.forEach { screen ->
                         NavigationBarItem(
                             selected = selected == screen,
@@ -185,13 +212,16 @@ private fun DoctorApp() {
                     .padding(padding)
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(if (pipMode) 8.dp else 20.dp),
+                verticalArrangement = Arrangement.spacedBy(if (pipMode) 4.dp else 16.dp)
             ) {
-                when (selected) {
+                if (pipMode) {
+                    PictureInPictureBatteryOverlay(reading)
+                } else when (selected) {
                     Screen.CHARGE -> ChargeScreen(
                         reading,
-                        BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity, settings.dualCellEnabled)
+                        BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity, settings.dualCellEnabled),
+                        onEnterPip
                     )
                     Screen.HEALTH -> HealthScreen(
                         estimatedCapacity = estimatedCapacity,
@@ -232,9 +262,33 @@ private fun DoctorApp() {
 }
 
 @Composable
-private fun ChargeScreen(reading: BatteryReading?, estimatedCapacityMah: Double?) {
+private fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
+    val percent = reading?.percent?.let { "$it%" } ?: "—"
+    val temperature = reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f°C", it) } ?: "—°C"
+    val power = reading?.powerWatts?.let { String.format(Locale.getDefault(), "%.1f Вт", it) } ?: "— Вт"
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("АКБ  $percent", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(temperature, style = MaterialTheme.typography.titleMedium)
+            Text(power, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun ChargeScreen(
+    reading: BatteryReading?,
+    estimatedCapacityMah: Double?,
+    onEnterPip: () -> Unit
+) {
     val percent = reading?.percent
     Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP") }
+    }
     Text(
         text = if (percent == null) "Нет данных" else percent.toString() + "%",
         style = MaterialTheme.typography.displayLarge,

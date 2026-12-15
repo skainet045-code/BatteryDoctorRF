@@ -14,19 +14,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check-source:
+    name: Check Android project files
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.probe.outputs.available }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Check source tree
+        id: probe
+        shell: bash
+        run: |
+          if [[ -f settings.gradle.kts && -f app/build.gradle.kts && -f gradlew ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Android source tree found."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Android sources not committed::Download DoctorAKB-source.zip from the project handoff, extract its DoctorAKB folder into the repository root, and push the files."
+          fi
+
   build:
     name: Build, test, lint and package APKs
+    needs: check-source
+    if: needs.check-source.outputs.available == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Extract Android project
-        run: |
-          mkdir -p "$RUNNER_TEMP/doctor-akb"
-          tar -xJf DoctorAKB-source.tar.xz -C "$RUNNER_TEMP/doctor-akb"
-          rsync -a "$RUNNER_TEMP/doctor-akb/DoctorAKB/" "$GITHUB_WORKSPACE/"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6
@@ -103,3 +119,14 @@ jobs:
             app/build/reports/lint-results-debug.html
           if-no-files-found: error
           retention-days: 30
+
+  source-handoff:
+    name: Explain how to enable build
+    needs: check-source
+    if: needs.check-source.outputs.available == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report missing project source tree
+        run: |
+          echo "Build skipped: app/build.gradle.kts and settings.gradle.kts are not in the repository root."
+          echo "Extract DoctorAKB-source.zip into the root of this repository and push the project files."

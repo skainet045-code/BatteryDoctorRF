@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val rustoreKeystorePath = System.getenv("RUSTORE_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val rustoreStorePassword = System.getenv("RUSTORE_STORE_PASSWORD")
+val rustoreKeyAlias = System.getenv("RUSTORE_KEY_ALIAS")
+val rustoreKeyPassword = System.getenv("RUSTORE_KEY_PASSWORD")
+
 android {
     namespace = "ru.doctorakb"
     compileSdk = 35
@@ -15,6 +20,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
+
+    signingConfigs {
+        if (rustoreKeystorePath != null) {
+            create("ruStore") {
+                storeFile = file(rustoreKeystorePath)
+                storePassword = rustoreStorePassword
+                keyAlias = rustoreKeyAlias
+                keyPassword = rustoreKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            if (rustoreKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("ruStore")
+            }
+        }
+    }
+
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

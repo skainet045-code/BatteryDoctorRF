@@ -9,7 +9,8 @@ data class BatteryAlertSettings(
     val lowBatteryEnabled: Boolean = true,
     val highChargeEnabled: Boolean = true,
     val highTemperatureEnabled: Boolean = true,
-    val fullChargeEnabled: Boolean = true
+    val fullChargeEnabled: Boolean = true,
+    val dualCellEnabled: Boolean = false
 ) {
     fun save(context: Context) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
@@ -20,6 +21,7 @@ data class BatteryAlertSettings(
             .putBoolean(KEY_HIGH_ENABLED, highChargeEnabled)
             .putBoolean(KEY_TEMP_ENABLED, highTemperatureEnabled)
             .putBoolean(KEY_FULL_ENABLED, fullChargeEnabled)
+            .putBoolean(KEY_DUAL_CELL, dualCellEnabled)
             .apply()
     }
 
@@ -32,6 +34,7 @@ data class BatteryAlertSettings(
         private const val KEY_HIGH_ENABLED = "alert_high_enabled"
         private const val KEY_TEMP_ENABLED = "alert_temp_enabled"
         private const val KEY_FULL_ENABLED = "alert_full_enabled"
+        private const val KEY_DUAL_CELL = "battery_dual_cell_enabled"
         private const val KEY_MONITORING = "monitoring_enabled"
         private const val KEY_DESIGN_CAPACITY = "design_capacity_mah"
 
@@ -44,7 +47,8 @@ data class BatteryAlertSettings(
                 lowBatteryEnabled = prefs.getBoolean(KEY_LOW_ENABLED, true),
                 highChargeEnabled = prefs.getBoolean(KEY_HIGH_ENABLED, true),
                 highTemperatureEnabled = prefs.getBoolean(KEY_TEMP_ENABLED, true),
-                fullChargeEnabled = prefs.getBoolean(KEY_FULL_ENABLED, true)
+                fullChargeEnabled = prefs.getBoolean(KEY_FULL_ENABLED, true),
+                dualCellEnabled = prefs.getBoolean(KEY_DUAL_CELL, false)
             )
         }
 

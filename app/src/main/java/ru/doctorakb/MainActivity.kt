@@ -1,6 +1,8 @@
 package ru.doctorakb
 
 import android.Manifest
+import android.app.Activity
+import android.view.WindowManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -15,7 +17,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,14 +52,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -63,13 +75,17 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private var pipMode by mutableStateOf(false)
+    private var nightClockMode by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             DoctorApp(
                 pipMode = pipMode,
-                onEnterPip = { enterBatteryPictureInPicture() }
+                nightClockMode = nightClockMode,
+                onEnterPip = { enterBatteryPictureInPicture() },
+                onEnterNightClock = { nightClockMode = true },
+                onExitNightClock = { nightClockMode = false }
             )
         }
     }
@@ -101,7 +117,7 @@ private enum class Screen(val title: String) {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun DoctorApp(pipMode: Boolean, onEnterPip: () -> Unit) {
+private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () -> Unit, onEnterNightClock: () -> Unit, onExitNightClock: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(Screen.CHARGE) }
     var reading by remember { mutableStateOf(readCurrentBattery(context)) }
@@ -183,9 +199,9 @@ private fun DoctorApp(pipMode: Boolean, onEnterPip: () -> Unit) {
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
-            topBar = { if (!pipMode) TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
+            topBar = { if (!pipMode && !nightClockMode) TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
             bottomBar = {
-                if (!pipMode) NavigationBar {
+                if (!pipMode && !nightClockMode) NavigationBar {
                     Screen.entries.forEach { screen ->
                         NavigationBarItem(
                             selected = selected == screen,
@@ -215,13 +231,16 @@ private fun DoctorApp(pipMode: Boolean, onEnterPip: () -> Unit) {
                     .padding(if (pipMode) 8.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(if (pipMode) 4.dp else 16.dp)
             ) {
-                if (pipMode) {
+                if (nightClockMode) {
+                    NightClockScreen(reading = reading, onExit = onExitNightClock)
+                } else if (pipMode) {
                     PictureInPictureBatteryOverlay(reading)
                 } else when (selected) {
                     Screen.CHARGE -> ChargeScreen(
                         reading,
                         BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity, settings.dualCellEnabled),
-                        onEnterPip
+                        onEnterPip = onEnterPip,
+                        onEnterNightClock = onEnterNightClock
                     )
                     Screen.HEALTH -> HealthScreen(
                         estimatedCapacity = estimatedCapacity,
@@ -282,12 +301,14 @@ private fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
 private fun ChargeScreen(
     reading: BatteryReading?,
     estimatedCapacityMah: Double?,
-    onEnterPip: () -> Unit
+    onEnterPip: () -> Unit,
+    onEnterNightClock: () -> Unit
 ) {
     val percent = reading?.percent
     Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP") }
+        Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)") }
     }
     Text(
         text = if (percent == null) "Нет данных" else percent.toString() + "%",
@@ -653,3 +674,35 @@ private fun formatDuration(minutes: Long): String {
 
 private fun formatTime(timestamp: Long): String =
     SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))
+
+
+@Composable
+private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit) {
+    val context = LocalContext.current
+    var clockText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+    var shiftStep by remember { mutableStateOf(0) }
+    BackHandler(onBack = onExit)
+    DisposableEffect(context) {
+        val activity = context as? Activity
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+    LaunchedEffect(Unit) {
+        var seconds = 0
+        while (true) {
+            clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            delay(1_000)
+            seconds += 1
+            if (seconds % 60 == 0) shiftStep += 1
+        }
+    }
+    val shift = NightClockPosition.offsetForStep(shiftStep)
+    Box(Modifier.fillMaxWidth().height(440.dp).background(Color.Black).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
+        Column(Modifier.offset(x = shift.first.dp, y = shift.second.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(clockText, color = Color(0xFF477A58), fontSize = 76.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
+            Text("АКБ ${'$'}{reading?.percent?.let { "${'$'}it%" } ?: "—"}", color = Color(0xFF355C43), style = MaterialTheme.typography.titleLarge)
+            Text(reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "— °C", color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge)
+            Text("Коснитесь экрана, чтобы выйти", color = Color(0xFF294633), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

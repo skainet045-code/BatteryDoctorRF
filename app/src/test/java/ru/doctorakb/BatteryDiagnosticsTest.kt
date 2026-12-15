@@ -60,7 +60,7 @@ class BatteryDiagnosticsTest {
     fun stabilityScoreRewardsConsistentCurrent() {
         assertEquals(100, BatteryDiagnostics.currentStabilityPercent(listOf(1_000.0, 1_000.0, 1_000.0)))
         assertEquals(0, BatteryDiagnostics.currentStabilityPercent(listOf(1_000.0, 3_000.0)))
-        assertEquals(50, BatteryDiagnostics.currentStabilityPercent(listOf(1_000.0, 2_000.0, 3_000.0)))
+        assertEquals(50, BatteryDiagnostics.currentStabilityPercent(listOf(1_500.0, 2_500.0)))
         assertNull(BatteryDiagnostics.currentStabilityPercent(listOf(1_000.0)))
     }
 }

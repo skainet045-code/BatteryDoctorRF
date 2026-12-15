@@ -43,7 +43,7 @@ private fun DoctorApp() {
         BatterySnapshot(if (level >= 0 && scale > 0) level * 100 / scale else 0, temp / 10f,
             status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
     }
-    MaterialTheme(colorScheme = darkColorScheme(primary = MaterialTheme.colorScheme.primary)) {
+    MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
             topBar = { TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
             bottomBar = {

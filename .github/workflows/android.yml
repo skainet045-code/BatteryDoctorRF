@@ -25,7 +25,7 @@ jobs:
       - name: Extract Android project
         run: |
           mkdir -p "$RUNNER_TEMP/doctor-akb"
-          unzip -q DoctorAKB-source.zip -d "$RUNNER_TEMP/doctor-akb"
+          tar -xJf DoctorAKB-source.tar.xz -C "$RUNNER_TEMP/doctor-akb"
           rsync -a "$RUNNER_TEMP/doctor-akb/DoctorAKB/" "$GITHUB_WORKSPACE/"
 
       - name: Set up JDK 21

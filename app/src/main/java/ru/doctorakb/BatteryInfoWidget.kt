@@ -1,9 +1,9 @@
 package ru.doctorakb
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.action.actionStartActivity
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.provideContent
@@ -31,7 +31,7 @@ class BatteryInfoWidget : GlanceAppWidget() {
             Column(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(ColorProvider(android.graphics.Color.rgb(20, 30, 48)))
+                    .background(ColorProvider(Color(0xFF141E30)))
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.Start
@@ -40,7 +40,7 @@ class BatteryInfoWidget : GlanceAppWidget() {
                     Text(
                         text = reading?.percent?.let { "$it%" } ?: "—",
                         style = TextStyle(
-                            color = ColorProvider(android.graphics.Color.WHITE),
+                            color = ColorProvider(Color(0xFFFFFFFF)),
                             fontWeight = FontWeight.Bold,
                             fontSize = 25.sp
                         )
@@ -48,7 +48,7 @@ class BatteryInfoWidget : GlanceAppWidget() {
                     Text(
                         text = if (reading?.charging == true) "  Заряжается" else "  Аккумулятор",
                         style = TextStyle(
-                            color = ColorProvider(android.graphics.Color.LTGRAY),
+                            color = ColorProvider(Color(0xFFD0D5DD)),
                             fontSize = 13.sp
                         )
                     )

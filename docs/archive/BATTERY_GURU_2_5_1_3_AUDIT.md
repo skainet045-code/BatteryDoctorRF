@@ -58,3 +58,64 @@ The archive contains open-source notices and dependency license files for bundle
 The ZIP includes 37 paths matching license/notice/readme/copyright markers. Distinct bundled dependency notice/license paths include AndroidX artifacts for collection, collection-ktx, concurrent-futures, concurrent-futures-ktx, DataStore components, Glance appwidget/proto components, annotation, lifecycle, ConstraintLayout, Room, Paging, and Compose Remote components. Several appear twice under both `original/` and `unknown/` decoding directories, so the path count is not the number of unique projects.
 
 The archive also includes an Eclipse Jakarta Dependency Injection notice stating Apache License 2.0 and a separate OkHttp Public Suffix List notice referencing Mozilla Public License 2.0. These notices relate to bundled third-party material; they do not grant rights to the Battery Guru app's proprietary source, branding, or artwork. Since this branch does not copy those bundled libraries, these notices are preserved as audit findings rather than added as app dependencies.
+
+
+## Additional Russian resource strings verified directly from the archive
+
+The Russian resources further describe these feature behaviors and eligibility rules:
+
+### Capacity and health confidence
+
+The archive names five user-facing confidence states: "Пока нет", "Обучение", "Оценочно", "Приблизительно", and "Подтверждено". It says the app measures health from charging-session history, and may exclude sessions from health estimation for these stated reasons:
+
+- charger stopped at a pinned charge limit, so the session did not expose full capacity;
+- bypass charging powered most of the device directly from the adapter;
+- the charge counter repeated a value already reported by the phone, so it could not be cross-checked;
+- no usable measurement of charge added was obtained;
+- session did not approach the battery's maximum;
+- reported added charge exceeded the expected capacity;
+- charging was too slow for a reliable capacity measurement;
+- too little charge was added;
+- screen-on device use slowed charging and reduced measurement quality.
+
+The resources mention tracking a user-entered battery replacement date, and recommend additional full charge measurements when the phone's charge-limit behavior prevents a full-capacity measurement. The resources do not disclose enough implementation detail to reproduce the vendor's full estimator or its confidence classification exactly.
+
+### Charging and discharging analytics
+
+The Russian strings explicitly name:
+- separate charging and discharging history;
+- charger profiles grouped by typical power;
+- charge rate (mAh/h), peak charge power and maximum temperature during a charge session;
+- battery capacity added and capacity drained;
+- charge-stall detection when the phone is plugged in but battery level falls;
+- abnormal discharge alerts measured as a current rate compared with a learned normal rate;
+- remaining-time predictions separated into screen-on and screen-off use;
+- last-full-charge information and a reminder;
+- daily/periodic summaries and charging-session summary notifications.
+
+A Russian help string says power is measured at the battery input and is therefore lower than the charger's advertised power. This reinforces the distinction between battery-side telemetry and wall/USB-input power.
+
+### Usage, screen and overnight statistics
+
+The resource strings describe:
+- per-app battery-use estimates, launches and screen time;
+- separate current and previous discharge sessions, plus an all-apps view;
+- a configurable reset at charger connect/disconnect;
+- screen-on time and screen-off time;
+- deep-sleep / deep-Doze duration and percentage of screen-off time spent in deep sleep;
+- overnight battery-drain summaries, time windows, screen wake events and periods when battery level dropped;
+- daily, weekly and monthly summary notifications.
+
+These are optional modules. The resources explicitly name `PACKAGE_USAGE_STATS` permission for usage-derived functions. They must be separate opt-in features; the baseline app does not silently request usage access or infer app-level drain from battery-current samples alone.
+
+### Temperature and notification behavior
+
+The resource strings describe temperature thresholds on both sides (minimum and maximum), battery-level alert thresholds (low and near-full), full-charge notifications, a configurable repeat interval while temperature remains outside the configured range, and a priority setting for the ongoing notification.
+
+### Battery care and interpretation
+
+The strings include battery-care advice, charge-cycle/wear explanations, replacement-date handling, battery chemistry/type information, health-history chart interpretation, and a reminder that devices may not report design capacity accurately. Several descriptions explicitly say device-side battery properties may be approximate and that history-based estimates need enough suitable sessions.
+
+### Limits of what is recoverable
+
+These entries prove the existence and user-facing descriptions of those feature areas. They do not reveal the full Kotlin implementation, proprietary scoring calculations, model training, thresholds learned per device, database schema, or internal prediction logic. Where such logic is undocumented, Доктор АКБ must use separately designed and tested calculations and clearly label them as its own estimates.

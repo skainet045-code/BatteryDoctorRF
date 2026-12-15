@@ -55,6 +55,9 @@ class BatteryStore(context: Context) :
                 current_ua INTEGER,
                 charge_counter_uah INTEGER,
                 plugged INTEGER NOT NULL,
+                plug_type INTEGER NOT NULL DEFAULT 0,
+                battery_health INTEGER NOT NULL DEFAULT 0,
+                technology TEXT,
                 status INTEGER NOT NULL
             )
             """.trimIndent()
@@ -84,7 +87,11 @@ class BatteryStore(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // No destructive migration is needed for schema version 1.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE battery_samples ADD COLUMN plug_type INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE battery_samples ADD COLUMN battery_health INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE battery_samples ADD COLUMN technology TEXT")
+        }
     }
 
     fun record(reading: BatteryReading) {
@@ -137,7 +144,7 @@ class BatteryStore(context: Context) :
     fun latestReading(): BatteryReading? = readableDatabase.rawQuery(
         """
         SELECT recorded_at, percent, temperature_c, voltage_mv, current_ua,
-               charge_counter_uah, plugged, status
+               charge_counter_uah, plugged, plug_type, battery_health, technology, status
         FROM battery_samples ORDER BY recorded_at DESC LIMIT 1
         """.trimIndent(),
         null
@@ -213,6 +220,9 @@ class BatteryStore(context: Context) :
         putNullableLong("current_ua", currentMicroAmps)
         putNullableLong("charge_counter_uah", chargeCounterMicroAh)
         put("plugged", if (plugged) 1 else 0)
+        put("plug_type", plugType)
+        put("battery_health", batteryHealth)
+        put("technology", technology)
         put("status", status)
     }
 
@@ -232,7 +242,10 @@ class BatteryStore(context: Context) :
         currentMicroAmps = longOrNull(4),
         chargeCounterMicroAh = longOrNull(5),
         plugged = getInt(6) == 1,
-        status = getInt(7)
+        plugType = getInt(7),
+        batteryHealth = getInt(8),
+        technology = if (isNull(9)) null else getString(9),
+        status = getInt(10)
     )
 
     private fun Cursor.toChargeSession() = ChargeSession(
@@ -253,7 +266,7 @@ class BatteryStore(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "doctor-akb.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val MIN_CAPACITY_SESSIONS = 3
     }
 }

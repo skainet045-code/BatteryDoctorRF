@@ -1,3 +1,49 @@
 # Доктор АКБ и Зарядки
 
-Kotlin / Jetpack Compose Android battery diagnostics app. See the source and build instructions in this repository.
+Нативное Android-приложение для мониторинга телеметрии батареи, оценки мощности на стороне АКБ, прогноза зарядки, проверки здоровья по завершённой сессии, температурных уведомлений и локальной истории.
+
+## Исходный проект
+
+Полная структура Kotlin/Gradle-проекта находится в архиве [DoctorAKB-source.zip](./DoctorAKB-source.zip). Для локальной разработки скачайте и распакуйте архив, затем откройте папку `DoctorAKB` в Android Studio.
+
+## Стек
+
+- Kotlin 2.5.0, Android Gradle Plugin 9.5.3, Gradle 9.6.0
+- Jetpack Compose + Material 3, Compose BOM 2026.12.00
+- AndroidX Glance AppWidget 1.2.0
+- minSdk 26, targetSdk 35, compileSdk 36
+- Локальные настройки и журнал сессий; без аналитики, рекламы и скрытых сетевых запросов.
+
+## Честные ограничения измерений
+
+Приложение использует `BatteryManager` и sticky broadcast `ACTION_BATTERY_CHANGED`. Мощность вычисляется по напряжению батареи и току батареи. Это **оценка мощности на стороне АКБ**, а не прямой замер мощности USB-входа адаптера: для точного измерения со стороны кабеля/БП нужен внешний USB-тестер или доступные производителю закрытые данные зарядного контроллера.
+
+Доступность `CURRENT_NOW`, `CHARGE_COUNTER`, температуры и заводской ёмкости различается между моделями. При отсутствии показаний отображается «—», а не фиктивный ноль. Двухъячеечный коэффициент ×2 включается только самим пользователем. Оценка здоровья появляется после сессии с достаточными данными charge counter.
+
+## Сборка
+
+Требуются JDK 21, Android SDK 36 и доступ к репозиториям Gradle/Maven/Google.
+
+```bash
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+./gradlew :app:assembleRelease
+```
+
+В GitHub Actions создаются debug- и release-APK, отчёты тестирования и lint загружаются в Artifacts. Если секреты подписи не заданы, release APK будет unsigned и явно помечен.
+
+## Подпись RuStore через GitHub Secrets
+
+В Repository → Settings → Secrets and variables → Actions добавьте:
+
+- `RUSTORE_KEYSTORE_BASE64` — keystore в Base64 (например, `base64 -w 0 upload-key.jks`)
+- `RUSTORE_STORE_PASSWORD`
+- `RUSTORE_KEY_ALIAS`
+- `RUSTORE_KEY_PASSWORD`
+
+При наличии всех четырёх секретов CI подписывает release APK. Не передавайте секреты в исходники и не меняйте сертификат подписи между версиями приложения.
+
+## Виджет и фоновые ограничения
+
+Виджет Glance 2×1 показывает процент, температуру и оценочную мощность. Его системное периодическое обновление ограничено Android AppWidget host; при включённом пользователем foreground monitoring приложение обновляет размещённые виджеты примерно раз в 2 минуты. Работа в фоне зависит от OEM-ограничений и force-stop; абсолютную гарантию непрерывности Android не предоставляет.
+
+См. `AGENTS.md` для инженерных ограничений и правил работы с датчиками, разрешениями и тестами.

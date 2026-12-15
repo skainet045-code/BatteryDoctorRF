@@ -15,7 +15,7 @@ Kotlin + Jetpack Compose application. This app is an independent implementation 
 ## Implemented in this branch
 
 - Four Compose sections: Зарядка, Здоровье АКБ, Контроль, История.
-- Battery readings when the device reports them: charge percentage, temperature, voltage, current and charge counter.
+- Battery readings when the device reports them: charge percentage, temperature, voltage, current, charge counter, charger source, system battery-health status and battery technology.
 - Battery-side power estimate from battery current × battery voltage. This is not USB input power.
 - Local SQLite samples and charge-session history.
 - Archive-derived used-cycle and weighted-wear calculations:
@@ -55,7 +55,7 @@ Use a JDK 17 installation, Android SDK platform 35 and Build Tools 35.0.0:
 gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --no-daemon
 ```
 
-GitHub Actions is configured to run unit tests, lint and debug/release APK packaging. A successful local math-only check is not a substitute for the Android Gradle build; APK availability and signing status must be confirmed from a completed CI run.
+GitHub Actions is configured to run unit tests, lint and debug/release APK packaging. When all four GitHub secrets `RUSTORE_KEYSTORE_BASE64`, `RUSTORE_STORE_PASSWORD`, `RUSTORE_KEY_ALIAS` and `RUSTORE_KEY_PASSWORD` are present, the workflow decodes the keystore and Gradle signs the release APK. Without the complete set, the release output is unsigned. A successful local math-only check is not a substitute for the Android Gradle build; APK availability and signing status must be confirmed from a completed CI run.
 
 ## Permissions
 

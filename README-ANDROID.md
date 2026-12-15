@@ -52,7 +52,7 @@ The uploaded file was an apktool-decoded APK archive, not an original Kotlin/Jav
 Use a JDK 17 installation, Android SDK platform 35 and Build Tools 35.0.0:
 
 ```bash
-gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --no-daemon
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease --no-daemon
 ```
 
 GitHub Actions is configured to run unit tests, lint and debug/release APK packaging. When all four GitHub secrets `RUSTORE_KEYSTORE_BASE64`, `RUSTORE_STORE_PASSWORD`, `RUSTORE_KEY_ALIAS` and `RUSTORE_KEY_PASSWORD` are present, the workflow decodes the keystore and Gradle signs the release APK. Without the complete set, the release output is unsigned. A successful local math-only check is not a substitute for the Android Gradle build; APK availability and signing status must be confirmed from a completed CI run.

@@ -700,7 +700,7 @@ private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modif
     Box(modifier.fillMaxSize().background(Color.Black).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
         Column(Modifier.offset(x = shift.first.dp, y = shift.second.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(clockText, color = Color(0xFF477A58), fontSize = 76.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
-            Text("АКБ ${'$'}{reading?.percent?.let { "${'$'}it%" } ?: "—"}", color = Color(0xFF355C43), style = MaterialTheme.typography.titleLarge)
+            Text("АКБ " + (reading?.percent?.let { "$it%" } ?: "—"), color = Color(0xFF355C43), style = MaterialTheme.typography.titleLarge)
             Text(reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "— °C", color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge)
             Text("Коснитесь экрана, чтобы выйти", color = Color(0xFF294633), style = MaterialTheme.typography.bodySmall)
         }

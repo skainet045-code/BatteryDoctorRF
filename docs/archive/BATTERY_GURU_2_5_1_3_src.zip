@@ -1,0 +1,7 @@
+
+
+## License and notice inventory
+
+The ZIP includes 37 paths matching license/notice/readme/copyright markers. The distinct bundled dependency notice/license paths include AndroidX artifacts for collection, collection-ktx, concurrent-futures, concurrent-futures-ktx, DataStore components, Glance appwidget/proto components, annotation, lifecycle, ConstraintLayout, Room, Paging, and Compose Remote components. Several appear twice under both `original/` and `unknown/` decoding directories, so the path count is not the number of unique projects.
+
+The archive also includes an Eclipse Jakarta Dependency Injection notice stating Apache License 2.0 and a separate OkHttp Public Suffix List notice referencing Mozilla Public License 2.0. These notices relate to bundled third-party material; they do not grant rights to the Battery Guru app's proprietary source, branding, or artwork. Since this branch does not copy those bundled libraries, these notices are preserved as audit findings rather than added as app dependencies.

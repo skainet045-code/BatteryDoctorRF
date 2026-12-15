@@ -2,7 +2,6 @@ package ru.doctorakb
 
 import kotlin.math.abs
 import kotlin.math.roundToLong
-import kotlin.math.sqrt
 
 /**
  * Pure, unit-testable helpers for interpreting Android battery-side telemetry.
@@ -69,16 +68,15 @@ object BatteryDiagnostics {
 
     /**
      * Descriptive stability metric for a 30-second cable test. The score is
-     * based on coefficient of variation of current; it is not a USB protocol
-     * certification or a universal cable-quality benchmark.
+     * based on peak-to-peak spread relative to mean current; it is not a USB
+     * protocol certification or a universal cable-quality benchmark.
      */
     fun currentStabilityPercent(samplesMilliAmps: List<Double>): Int? {
         val valid = samplesMilliAmps.filter { it.isFinite() && it > 0.0 }
         if (valid.size < 2) return null
         val mean = valid.average()
         if (mean <= 0.0) return null
-        val variance = valid.sumOf { (it - mean) * (it - mean) } / valid.size
-        val coefficient = sqrt(variance) / mean
-        return ((1.0 - coefficient).coerceIn(0.0, 1.0) * 100.0).roundToLong().toInt()
+        val relativeSpread = (valid.maxOrNull()!! - valid.minOrNull()!!) / mean
+        return ((1.0 - relativeSpread).coerceIn(0.0, 1.0) * 100.0).roundToLong().toInt()
     }
 }

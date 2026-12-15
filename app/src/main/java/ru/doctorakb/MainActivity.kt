@@ -223,7 +223,9 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 }
             }
         ) { padding ->
-            Column(
+            if (nightClockMode) {
+                NightClockScreen(reading, onExitNightClock, Modifier.padding(padding))
+            } else Column(
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
@@ -231,9 +233,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                     .padding(if (pipMode) 8.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(if (pipMode) 4.dp else 16.dp)
             ) {
-                if (nightClockMode) {
-                    NightClockScreen(reading = reading, onExit = onExitNightClock)
-                } else if (pipMode) {
+                if (pipMode) {
                     PictureInPictureBatteryOverlay(reading)
                 } else when (selected) {
                     Screen.CHARGE -> ChargeScreen(
@@ -677,7 +677,7 @@ private fun formatTime(timestamp: Long): String =
 
 
 @Composable
-private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit) {
+private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var clockText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
     var shiftStep by remember { mutableStateOf(0) }
@@ -697,7 +697,7 @@ private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit) {
         }
     }
     val shift = NightClockPosition.offsetForStep(shiftStep)
-    Box(Modifier.fillMaxWidth().height(440.dp).background(Color.Black).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().background(Color.Black).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
         Column(Modifier.offset(x = shift.first.dp, y = shift.second.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(clockText, color = Color(0xFF477A58), fontSize = 76.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
             Text("АКБ ${'$'}{reading?.percent?.let { "${'$'}it%" } ?: "—"}", color = Color(0xFF355C43), style = MaterialTheme.typography.titleLarge)

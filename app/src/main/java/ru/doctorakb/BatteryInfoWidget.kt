@@ -60,7 +60,7 @@ class BatteryInfoWidget : GlanceAppWidget() {
                 Text(
                     text = details,
                     style = TextStyle(
-                        color = ColorProvider(android.graphics.Color.LTGRAY),
+                        color = ColorProvider(Color(0xFFD0D5DD)),
                         fontSize = 11.sp
                     )
                 )

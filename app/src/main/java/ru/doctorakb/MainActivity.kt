@@ -491,7 +491,7 @@ private fun ControlScreen(
     Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
     CableTestPanel(records = cableRecords, onSave = onSaveCableTest)
     Text("Резервная копия", style = MaterialTheme.typography.titleLarge)
-    Text("Экспорт и восстановление истории, измерений и настроек в JSON. Импорт заменяет текущие локальные данные.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+    Text("Экспорт и восстановление истории, измерений и настроек в JSON (до 20 000 замеров и 2 000 сессий). Импорт заменяет текущие локальные данные.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onExportBackup) { Text("Экспорт JSON") }
         Button(onClick = onImportBackup) { Text("Импорт JSON") }

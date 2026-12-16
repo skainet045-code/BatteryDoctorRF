@@ -164,6 +164,7 @@ class BatteryMonitorService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { idleDrainTracker.finish() }
         speechClosed = true
         speechReady = false
         textToSpeech?.stop()

@@ -79,7 +79,19 @@ object BatteryTelemetryManager {
             if (raw == Long.MIN_VALUE || raw == 0L) continue
             maxMagnitude = maxOf(maxMagnitude, abs(raw.toDouble()))
         }
-        return maxMagnitude in 1.0..AUTO_MILLIAMP_LIMIT.toDouble()
+        return maxMagnitude >= 1.0 && maxMagnitude < AUTO_MILLIAMP_LIMIT.toDouble()
+    }
+
+    /** Values above the former 10,000 AUTO threshold were incorrectly divided by 1,000. */
+    fun hasLegacyAutoScaledSamples(samples: JSONArray): Boolean {
+        for (i in 0 until samples.length()) {
+            val row = samples.optJSONObject(i) ?: continue
+            val raw = row.optLong("current_ua", Long.MIN_VALUE)
+            if (raw != Long.MIN_VALUE && abs(raw.toDouble()) > 10_000.0 &&
+                abs(raw.toDouble()) <= AUTO_MILLIAMP_LIMIT.toDouble()
+            ) return true
+        }
+        return false
     }
 
     fun hasSamsungPolarity(samples: JSONArray): Boolean {
@@ -139,7 +151,9 @@ object BatteryTelemetryManager {
 
         val cablePreferences = preferences.optJSONObject("doctor_akb_cable_tests")
         val rawRecords = cablePreferences?.optString("records_json", null)
-        if (oldUnit == CurrentUnit.MICROAMPS.name && !rawRecords.isNullOrBlank()) {
+        val correctCableDerivedValues = oldUnit == CurrentUnit.MICROAMPS.name ||
+            (oldUnit == CurrentUnit.AUTO.name && hasLegacyAutoScaledSamples(samples))
+        if (correctCableDerivedValues && !rawRecords.isNullOrBlank()) {
             val records = runCatching { JSONArray(rawRecords) }.getOrNull()
             if (records != null) {
                 for (i in 0 until records.length()) {
@@ -241,6 +255,8 @@ object BatteryTelemetryManager {
                 val migrated = migrateBackup(root)
                 val oldUnit = settings.optString("battery_current_unit")
                 val isSamsung = isMilliampHistory(samples)
+                val correctCableDerivedValues = oldUnit == CurrentUnit.MICROAMPS.name ||
+                    (oldUnit == CurrentUnit.AUTO.name && hasLegacyAutoScaledSamples(samples))
                 val editor = settingsPrefs.edit().putBoolean("battery_current_migration_v2", true)
                 if (isSamsung && oldUnit == CurrentUnit.MICROAMPS.name) {
                     editor.putString("battery_current_unit", CurrentUnit.AUTO.name)
@@ -266,7 +282,7 @@ object BatteryTelemetryManager {
                     } finally {
                         db.endTransaction()
                     }
-                    if (oldUnit == CurrentUnit.MICROAMPS.name) {
+                    if (correctCableDerivedValues) {
                         val migratedCable = migrated.getJSONObject("preferences").getJSONObject("doctor_akb_cable_tests")
                         val raw = migratedCable.optString("records_json", null)
                         if (raw != null) check(cablePrefs.edit().putString("records_json", raw).commit()) {

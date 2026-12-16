@@ -71,6 +71,38 @@ class BatteryTelemetryManagerTest {
         assertEquals(11.0, correctedAgain.getDouble("averagePowerWatts"), 0.001)
     }
 
+    @Test fun autoMigrationCorrectsCableValuesOnlyWhenLegacyThresholdWouldHaveScaledThem() {
+        val records = JSONArray().put(JSONObject()
+            .put("averageCurrentMa", 12.0).put("averagePowerWatts", 0.05))
+        val root = JSONObject()
+            .put("database", JSONObject().put("batterySamples", JSONArray()
+                .put(sample(1_000L, 80, 3_000_000L, 12_000L, 4_200, 2, 1))))
+            .put("preferences", JSONObject()
+                .put("doctor_akb_settings", JSONObject().put("battery_current_unit", "AUTO"))
+                .put("doctor_akb_cable_tests", JSONObject().put("records_json", records.toString())))
+        val migrated = BatteryTelemetryManager.migrateBackup(root)
+        val corrected = JSONArray(migrated.getJSONObject("preferences")
+            .getJSONObject("doctor_akb_cable_tests").getString("records_json")).getJSONObject(0)
+        assertEquals(12_000.0, corrected.getDouble("averageCurrentMa"), 0.001)
+        assertEquals(50.0, corrected.getDouble("averagePowerWatts"), 0.001)
+    }
+
+    @Test fun autoMigrationDoesNotRescaleCableValuesWhenOldAutoDidNotScaleRawHistory() {
+        val records = JSONArray().put(JSONObject()
+            .put("averageCurrentMa", 2.6).put("averagePowerWatts", 0.011))
+        val root = JSONObject()
+            .put("database", JSONObject().put("batterySamples", JSONArray()
+                .put(sample(1_000L, 80, 3_000_000L, 2_600L, 4_200, 2, 1))))
+            .put("preferences", JSONObject()
+                .put("doctor_akb_settings", JSONObject().put("battery_current_unit", "AUTO"))
+                .put("doctor_akb_cable_tests", JSONObject().put("records_json", records.toString())))
+        val migrated = BatteryTelemetryManager.migrateBackup(root)
+        val corrected = JSONArray(migrated.getJSONObject("preferences")
+            .getJSONObject("doctor_akb_cable_tests").getString("records_json")).getJSONObject(0)
+        assertEquals(2.6, corrected.getDouble("averageCurrentMa"), 0.001)
+        assertEquals(0.011, corrected.getDouble("averagePowerWatts"), 0.001)
+    }
+
     @Test fun migrationPreservesExplicitMilliampUnitAndManualPolarity() {
         val root = JSONObject()
             .put("database", JSONObject().put("batterySamples", JSONArray()

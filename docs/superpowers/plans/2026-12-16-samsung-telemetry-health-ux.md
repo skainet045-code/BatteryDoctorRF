@@ -99,3 +99,6 @@
 - [x] Run full CI after the local-history migration range guard and idempotence/manual-override tests; run #120 succeeded: https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/49897996984.
 
 - [ ] Perform the physical validation protocol on Samsung Galaxy A15 4G before merging/release.
+
+- [x] Add guard for legacy AUTO cable-test scaling: rescale only if raw history proves values crossed the former 10,000 threshold; preserve manual MILLIAMPS and AUTO records that were never divided.
+- [ ] Verify this migration refinement with full GitHub Actions on the committed revision.

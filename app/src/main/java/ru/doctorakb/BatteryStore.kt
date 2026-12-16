@@ -170,10 +170,7 @@ class BatteryStore(context: Context) :
 
     fun totalWeightedWear(): Double = recentSessions(500).sumOf { it.weightedWear }
 
-    /**
-     * Returns an estimate only after at least three completed, usable sessions.
-     * This intentionally avoids presenting a single noisy charge as battery health.
-     */
+    /** Uses one long, counter-backed session provisionally; three qualified sessions improve confidence. */
     fun estimatedCapacityMah(currentReading: BatteryReading? = null): BatteryHealthEstimate? {
         val sessionSamples = recentSessions(200).map { session ->
             BatteryChargeSessionSample(

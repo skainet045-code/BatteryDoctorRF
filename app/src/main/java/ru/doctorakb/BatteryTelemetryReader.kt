@@ -26,6 +26,14 @@ object BatteryTelemetryReader {
         manager, intent, recordedAt, currentUnit, invertCurrentSign
     )
 
+    /** Select a usable NOW sample, falling back to AVERAGE for stale/near-zero OEM readings. */
+    fun selectCurrentProperty(currentNow: Long?, currentAverage: Long?): Long? {
+        fun usable(value: Long?): Long? = value?.takeIf {
+            it != Long.MIN_VALUE && kotlin.math.abs(it.toDouble()) > 1.0
+        }
+        return usable(currentNow) ?: usable(currentAverage)
+    }
+
     @Synchronized
     fun smooth(reading: BatteryReading): BatteryReading {
         if ((lastChargingState != null && lastChargingState != reading.charging) ||

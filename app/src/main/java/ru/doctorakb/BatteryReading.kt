@@ -80,7 +80,9 @@ data class BatteryReading(
             fun usable(value: Long?): Long? = value?.takeIf {
                 it != Long.MIN_VALUE && it != Int.MIN_VALUE.toLong() && kotlin.math.abs(it.toDouble()) > 1.0
             }
-            val current = usable(currentNow) ?: usable(currentAverage) ?: Long.MIN_VALUE
+            // CURRENT_AVERAGE is the fallback when CURRENT_NOW is stale or near zero.
+            val current = BatteryTelemetryReader.selectCurrentProperty(currentNow, currentAverage)
+                ?: Long.MIN_VALUE
             val chargeCounterLong = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
             val chargeCounter = if (chargeCounterLong != Long.MIN_VALUE) chargeCounterLong else batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).toLong()
             val plugType = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)

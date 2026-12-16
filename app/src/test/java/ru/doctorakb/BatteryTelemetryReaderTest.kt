@@ -20,6 +20,15 @@ class BatteryTelemetryReaderTest {
     )
 
     @Test
+    fun fallsBackToAverageWhenNowIsZeroOrUnavailable() {
+        assertEquals(420L, BatteryTelemetryReader.selectCurrentProperty(0L, 420L))
+        assertEquals(-520L, BatteryTelemetryReader.selectCurrentProperty(Long.MIN_VALUE, -520L))
+        assertEquals(null, BatteryTelemetryReader.selectCurrentProperty(0L, 0L))
+        assertEquals(null, BatteryTelemetryReader.selectCurrentProperty(1L, Long.MIN_VALUE))
+        assertEquals(300L, BatteryTelemetryReader.selectCurrentProperty(300L, 500L))
+    }
+
+    @Test
     fun smoothsLastFiveSamplesAndNormalizesPolarity() {
         BatteryTelemetryReader.resetSmoothing()
         assertEquals(1_000.0, BatteryTelemetryReader.smooth(reading(1_000L, true)).normalizedCurrentMilliAmps!!, 0.001)

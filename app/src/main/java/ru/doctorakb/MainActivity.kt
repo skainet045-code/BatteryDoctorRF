@@ -634,6 +634,7 @@ private fun CableTestPanel(
     var usbCurrentText by remember { mutableStateOf("") }
     var usbMeasurementPoint by remember { mutableStateOf(UsbMeasurementPoint.CABLE_END) }
     var usbInputError by remember { mutableStateOf<String?>(null) }
+    var usbFormExpanded by remember { mutableStateOf(false) }
     var testName by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
     var secondsLeft by remember { mutableStateOf(30) }
@@ -722,58 +723,63 @@ private fun CableTestPanel(
         )
     }
     Spacer(Modifier.height(12.dp))
-    Text("Ручной замер USB-тестером", style = MaterialTheme.typography.titleMedium)
-    Text(
-        "Перенесите показания внешнего USB-тестера. Это данные прибора, не датчики телефона. Для сравнения сохраните один замер на выходе адаптера и второй на конце кабеля при одинаковом режиме зарядки и близкой нагрузке.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    OutlinedTextField(
-        value = adapterName, onValueChange = { adapterName = it.take(40) },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Адаптер (название / модель)") }, singleLine = true
-    )
-    OutlinedTextField(
-        value = usbCableName, onValueChange = { usbCableName = it.take(40) },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Кабель (название)") }, singleLine = true
-    )
-    OutlinedTextField(
-        value = usbVoltageText, onValueChange = { usbVoltageText = it.take(12).replace(',', '.') },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Напряжение USB, В") }, singleLine = true
-    )
-    OutlinedTextField(
-        value = usbCurrentText, onValueChange = { usbCurrentText = it.take(12).replace(',', '.') },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Ток USB, А") }, singleLine = true
-    )
-    Text("Точка измерения", style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-            onClick = { usbMeasurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT },
-            enabled = usbMeasurementPoint != UsbMeasurementPoint.ADAPTER_OUTPUT
-        ) { Text("Выход адаптера") }
-        Button(
-            onClick = { usbMeasurementPoint = UsbMeasurementPoint.CABLE_END },
-            enabled = usbMeasurementPoint != UsbMeasurementPoint.CABLE_END
-        ) { Text("Конец кабеля") }
+    TextButton(onClick = { usbFormExpanded = !usbFormExpanded }) {
+        Text(if (usbFormExpanded) "Скрыть ручной замер USB-тестером" else "Добавить ручной замер USB-тестером")
     }
-    Button(onClick = {
-        val voltage = usbVoltageText.toDoubleOrNull()
-        val current = usbCurrentText.toDoubleOrNull()
-        val record = if (voltage != null && current != null) UsbTesterMeasurement.create(
-            adapterName, usbCableName, voltage, current, System.currentTimeMillis(),
-            measurementPoint = usbMeasurementPoint
-        ) else null
-        if (record == null) {
-            usbInputError = "Проверьте названия и значения: напряжение 1–50 В, ток больше 0 и не выше 20 А."
-        } else {
-            onSaveUsbTester(record)
-            adapterName = ""
-            usbCableName = ""
-            usbVoltageText = ""
-            usbCurrentText = ""
-            usbInputError = null
+    if (usbFormExpanded) {
+        Text("Ручной замер USB-тестером", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Перенесите показания внешнего USB-тестера. Это данные прибора, не датчики телефона. Для сравнения сохраните один замер на выходе адаптера и второй на конце кабеля при одинаковом режиме зарядки и близкой нагрузке.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+        OutlinedTextField(
+            value = adapterName, onValueChange = { adapterName = it.take(40) },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Адаптер (название / модель)") }, singleLine = true
+        )
+        OutlinedTextField(
+            value = usbCableName, onValueChange = { usbCableName = it.take(40) },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Кабель (название)") }, singleLine = true
+        )
+        OutlinedTextField(
+            value = usbVoltageText, onValueChange = { usbVoltageText = it.take(12).replace(',', '.') },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Напряжение USB, В") }, singleLine = true
+        )
+        OutlinedTextField(
+            value = usbCurrentText, onValueChange = { usbCurrentText = it.take(12).replace(',', '.') },
+            modifier = Modifier.fillMaxWidth(), label = { Text("Ток USB, А") }, singleLine = true
+        )
+        Text("Точка измерения", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { usbMeasurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT },
+                enabled = usbMeasurementPoint != UsbMeasurementPoint.ADAPTER_OUTPUT
+            ) { Text("Выход адаптера") }
+            Button(
+                onClick = { usbMeasurementPoint = UsbMeasurementPoint.CABLE_END },
+                enabled = usbMeasurementPoint != UsbMeasurementPoint.CABLE_END
+            ) { Text("Конец кабеля") }
         }
-    }) { Text("Сохранить показания USB") }
-    usbInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Button(onClick = {
+            val voltage = usbVoltageText.toDoubleOrNull()
+            val current = usbCurrentText.toDoubleOrNull()
+            val record = if (voltage != null && current != null) UsbTesterMeasurement.create(
+                adapterName, usbCableName, voltage, current, System.currentTimeMillis(),
+                measurementPoint = usbMeasurementPoint
+            ) else null
+            if (record == null) {
+                usbInputError = "Проверьте названия и значения: напряжение 1–50 В, ток больше 0 и не выше 20 А."
+            } else {
+                onSaveUsbTester(record)
+                adapterName = ""
+                usbCableName = ""
+                usbVoltageText = ""
+                usbCurrentText = ""
+                usbInputError = null
+            }
+        }) { Text("Сохранить показания USB") }
+        usbInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    }
     if (usbTesterRecords.isNotEmpty()) {
         Text("Измерения USB-тестера", style = MaterialTheme.typography.titleMedium)
         usbTesterRecords.forEach { record ->

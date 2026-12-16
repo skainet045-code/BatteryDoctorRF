@@ -6,12 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.provider.Settings
 import android.os.BatteryManager
 import android.os.Build
 
 object BatteryNotifications {
     const val MONITOR_CHANNEL_ID = "battery_monitoring"
     private const val ALERT_CHANNEL_ID = "battery_alerts"
+    private const val ALARM_CHANNEL_ID = "battery_alarm_sound"
     const val MONITOR_NOTIFICATION_ID = 41
     private const val ALERT_LOW_ID = 101
     private const val ALERT_HIGH_ID = 102
@@ -31,6 +34,19 @@ object BatteryNotifications {
         ).apply {
             description = "Оповещения о заряде, температуре и завершении зарядки"
             enableVibration(true)
+        })
+        manager.createNotificationChannel(NotificationChannel(
+            ALARM_CHANNEL_ID, "Звуковая тревога аккумулятора", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Звуковой сигнал при перегреве или достижении предела заряда"
+            enableVibration(true)
+            setSound(
+                Settings.System.DEFAULT_ALARM_ALERT_URI,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
         })
     }
 
@@ -224,7 +240,7 @@ object BatteryNotifications {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             pendingIntentFlags()
         )
-        val builder = Notification.Builder(context, ALERT_CHANNEL_ID)
+        val builder = Notification.Builder(context, if (fullScreen) ALARM_CHANNEL_ID else ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)
             .setContentText(message)

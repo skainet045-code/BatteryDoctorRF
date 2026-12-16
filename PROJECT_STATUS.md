@@ -316,3 +316,8 @@
 - CI #130/#131 exposed stale duplicated HistoryScreen suffix following the filter insertion; rebuilt the HistoryScreen and InfoCard section cleanly with one definition and four independent filters.
 - Widget configuration now calls suspend Glance `updateAll` from the Activity lifecycle coroutine scope instead of a synchronous composable callback.
 - CI #132 is evaluating the widget additions; the next commit reruns the full workflow on the corrected tree.
+
+
+## Уточнение звукового fallback тревоги — 2026-12-16
+- Добавлен отдельный Android notification channel «Звуковая тревога аккумулятора» с системным звуком будильника и usage ALARM.
+- Когда пользователь включает «Экран тревоги со звуком», тревожное уведомление использует этот канал даже при запрете full-screen intent. В таком случае звук воспроизводится системой, а AlarmAlertActivity открывается по нажатию; обычные уведомления продолжают использовать прежний тихий/обычный канал.

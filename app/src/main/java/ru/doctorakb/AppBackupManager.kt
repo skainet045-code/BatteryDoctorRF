@@ -137,7 +137,9 @@ class AppBackupManager(private val context: Context) {
     private fun validatePreferences(root: JSONObject) {
         require(root.keys().asSequence().all { it in PREFERENCE_FILES }) { "В резервной копии найдены неизвестные разделы." }
         PREFERENCE_FILES.forEach { section ->
-            val values = root.optJSONObject(section) ?: JSONObject()
+            if (!root.has(section)) return@forEach
+            val values = root.get(section)
+            require(values is JSONObject) { "Неверный формат раздела настроек." }
             require(values.length() <= 1000)
             values.keys().forEach { key ->
                 when (val value = values.get(key)) {
@@ -149,12 +151,40 @@ class AppBackupManager(private val context: Context) {
                 }
             }
         }
+
         val settings = root.optJSONObject("doctor_akb_settings") ?: JSONObject()
-        require(settings.optInt("alert_low_percent", 20) in 5..50)
-        require(settings.optInt("alert_high_percent", 80) in 50..100)
-        require(settings.optInt("alert_high_temp", 45) in 35..60)
-        val capacity = settings.optInt("design_capacity_mah", 0)
-        require(capacity == 0 || capacity in 500..20_000)
+        val integerRanges = mapOf(
+            "alert_low_percent" to (5..50),
+            "alert_high_percent" to (50..100),
+            "alert_high_temp" to (35..60)
+        )
+        integerRanges.forEach { (key, range) ->
+            if (settings.has(key)) {
+                val value = settings.get(key)
+                require(value is Number && value.toDouble() % 1.0 == 0.0 && value.toInt() in range) {
+                    "Недопустимое значение настройки $key."
+                }
+            }
+        }
+        if (settings.has("design_capacity_mah")) {
+            val value = settings.get("design_capacity_mah")
+            require(value is Number && value.toDouble() % 1.0 == 0.0) {
+                "Недопустимое значение проектной ёмкости."
+            }
+            require(value.toInt() == 0 || value.toInt() in 500..20_000) {
+                "Проектная ёмкость должна быть от 500 до 20 000 мА·ч."
+            }
+        }
+        val booleanKeys = listOf(
+            "alert_low_enabled", "alert_high_enabled", "alert_temp_enabled",
+            "alert_full_enabled", "voice_alerts_enabled", "battery_dual_cell_enabled",
+            "monitoring_enabled"
+        )
+        booleanKeys.forEach { key ->
+            if (settings.has(key)) require(settings.get(key) is Boolean) {
+                "Недопустимый тип настройки $key."
+            }
+        }
     }
 
     private fun restorePreferences(root: JSONObject) {

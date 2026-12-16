@@ -20,8 +20,8 @@ class BatteryDiagnosticsTest {
 
     @Test
     fun autoUsesFifteenThousandBoundaryForMilliampVsMicroamp() {
-        assertEquals("AUTO boundary via facade: " + BatteryTelemetryManager.toMilliAmps(15_000L, CurrentUnit.AUTO),
-            15_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(15_000L, true, unit = CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(15_000.0, BatteryTelemetryManager.toMilliAmps(15_000L, CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(15_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(15_000L, true, unit = CurrentUnit.AUTO)!!, 0.001)
         assertEquals(15.001, BatteryDiagnostics.normalizeCurrentMilliAmps(15_001L, true, unit = CurrentUnit.AUTO)!!, 0.001)
         assertEquals(-1_362.0, BatteryDiagnostics.normalizeCurrentMilliAmps(-1_362L, false)!!, 0.001)
     }

@@ -24,6 +24,14 @@
         </activity>
 
         <activity
+            android:name=".WidgetConfigureActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".AlarmAlertActivity"
             android:exported="false"
             android:excludeFromRecents="true"
@@ -39,6 +47,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-enabled live battery readings, charge-session sampling and threshold alerts." />
         </service>
+
+        <receiver
+            android:name=".BatteryWideWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/battery_wide_widget" />
+        </receiver>
 
         <receiver
             android:name=".BatteryInfoWidgetReceiver"

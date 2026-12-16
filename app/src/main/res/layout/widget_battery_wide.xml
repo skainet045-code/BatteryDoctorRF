@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_wide_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:padding="8dp"
+    android:background="#E6141E30">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Заряд" android:textColor="#BFC7D5" android:textSize="11sp" />
+        <TextView android:id="@+id/widget_wide_charge" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="—" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="17sp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:gravity="center" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Ток" android:textColor="#BFC7D5" android:textSize="11sp" />
+        <TextView android:id="@+id/widget_wide_current" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="—" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="14sp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:gravity="center" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Напряжение" android:textColor="#BFC7D5" android:textSize="11sp" />
+        <TextView android:id="@+id/widget_wide_voltage" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="—" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="14sp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:gravity="center" android:orientation="vertical">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="Температура" android:textColor="#BFC7D5" android:textSize="11sp" />
+        <TextView android:id="@+id/widget_wide_temperature" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="—" android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="14sp" />
+    </LinearLayout>
+</LinearLayout>

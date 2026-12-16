@@ -35,7 +35,7 @@ class BatteryDiagnosticsTest {
     @Test
     fun manualPolarityInversionIsAppliedAfterNormalization() {
         assertEquals(-1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, true, true)!!, 0.001)
-        assertEquals(1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, false, true)!!, 0.001)
+        assertEquals(1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(-1_000_000L, false, true)!!, 0.001)
     }
 
     @Test

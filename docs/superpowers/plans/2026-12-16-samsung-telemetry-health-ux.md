@@ -13,7 +13,7 @@
 ## Global Constraints
 - minSdk 26; 100% Russian UI.
 - No synthetic sensor values; preserve null when unavailable.
-- Keep current polarity by battery status and preserve explicit manual units/inversion except the targeted legacy migration.
+- Preserve the OEM-provided current sign by default; apply sign inversion only when the user explicitly enables it. Preserve explicit manual units except the targeted legacy migration.
 - Keep USB power clearly distinguished from battery-side calculated power.
 - Update PROJECT_STATUS.md in the same commit as every task.
 - Run debug assemble, unit tests, lint, and release through GitHub Actions if local Gradle is unavailable; physical Samsung checks remain required before release.
@@ -44,7 +44,7 @@
 - [x] Run CI to observe the normalization tests fail against old behavior.
 - [x] Implement the manager and route BatteryDiagnostics through it.
 - [x] Apply the migration before backup restore; add one-time local settings/data migration marker.
-- [ ] Run CI debug, unit tests, lint, release; record outcome.
+- [x] Run CI debug, unit tests, lint and release on commit `88d1b7670c3aab0d1b14b1e1657103d3efc137e0`; full success, run #117. Additional polarity/UI fixes are in the next commit and require a fresh CI run.
 
 ### Task 2: Capacity estimate and session quality
 
@@ -90,6 +90,7 @@
 ### Task 5: Final review and project status
 
 - [x] Review the complete diff for import idempotency, Russian strings, null handling and source-file boundaries.
-- [ ] Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` in GitHub Actions.
-- [ ] Record exact run URL and result in PROJECT_STATUS.md.
+- [x] Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` in GitHub Actions for commit `88d1b7670c3aab0d1b14b1e1657103d3efc137e0` (run #117 successful).
+- [x] Record exact run URL and result in PROJECT_STATUS.md.
+- [ ] Re-run the full workflow after the OEM-sign and OLED no-data refinements.
 - [x] Keep PR open until physical Samsung Galaxy A15 4G validation is performed.

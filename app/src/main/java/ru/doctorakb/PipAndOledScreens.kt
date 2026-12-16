@@ -71,9 +71,16 @@ internal fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modi
             }
             Text(status, color = Color(0xFF355C43), style = MaterialTheme.typography.bodyMedium)
             Text(
-                reading?.powerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", if (reading.charging) it else -it) }
-                    ?: reading?.normalizedCurrentMilliAmps?.let { String.format(Locale.getDefault(), "%+.0f мА", it) }
-                    ?: "Мощность / ток: нет данных",
+                reading?.let { sample ->
+                    val signedCurrent = sample.normalizedCurrentMilliAmps
+                    val watts = sample.powerWatts
+                    when {
+                        watts != null && signedCurrent != null ->
+                            String.format(Locale.getDefault(), "%+.2f Вт", if (signedCurrent >= 0.0) watts else -watts)
+                        signedCurrent != null -> String.format(Locale.getDefault(), "%+.0f мА", signedCurrent)
+                        else -> null
+                    }
+                } ?: "Контроллер АКБ не передаёт ток — подключите зарядное устройство для проверки",
                 color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge
             )
             Text("Коснитесь экрана, чтобы выйти", color = Color(0xFF294633), style = MaterialTheme.typography.bodySmall)

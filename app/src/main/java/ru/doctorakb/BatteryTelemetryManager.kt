@@ -29,15 +29,17 @@ object BatteryTelemetryManager {
         return result.takeIf { it.isFinite() }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun normalizeCurrentMilliAmps(
         rawCurrent: Long?,
         charging: Boolean,
         invertSign: Boolean = false,
         unit: CurrentUnit = CurrentUnit.AUTO
     ): Double? {
-        val magnitude = toMilliAmps(rawCurrent, unit)?.let { abs(it) } ?: return null
-        val expected = if (charging) magnitude else -magnitude
-        return if (invertSign) -expected else expected
+        // Keep the OEM-provided sign. On Samsung, charging is positive and discharge is negative;
+        // devices with opposite polarity can use the explicit inversion setting.
+        val signedMilliAmps = toMilliAmps(rawCurrent, unit) ?: return null
+        return if (invertSign) -signedMilliAmps else signedMilliAmps
     }
 
     /** Positive raw charging current for averages; rejects transients, discharging and FULL. */

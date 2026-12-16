@@ -135,8 +135,6 @@ object BatteryTelemetryManager {
         val oldUnit = settings.optString("battery_current_unit", CurrentUnit.AUTO.name)
         if (oldUnit == CurrentUnit.MICROAMPS.name) {
             settings.put("battery_current_unit", CurrentUnit.AUTO.name)
-        }
-        if (oldUnit == CurrentUnit.MICROAMPS.name && hasSamsungPolarity(samples)) {
             settings.put("battery_current_sign_inverted", false)
         }
         settings.put("battery_current_migration_v2", true)
@@ -265,7 +263,7 @@ object BatteryTelemetryManager {
                 val editor = settingsPrefs.edit().putBoolean("battery_current_migration_v2", true)
                 if (isSamsung && oldUnit == CurrentUnit.MICROAMPS.name) {
                     editor.putString("battery_current_unit", CurrentUnit.AUTO.name)
-                    if (hasSamsungPolarity(samples)) editor.putBoolean("battery_current_sign_inverted", false)
+                    editor.putBoolean("battery_current_sign_inverted", false)
                 }
                 if (isSamsung) {
                     val migratedSessions = migrated.getJSONObject("database").getJSONArray("chargeSessions")

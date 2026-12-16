@@ -90,6 +90,23 @@ class BatteryTelemetryManagerTest {
         assertEquals(11.0, correctedAgain.getDouble("averagePowerWatts"), 0.001)
     }
 
+    @Test fun legacyMicroampSettingAlwaysResetsSignForSmallCurrentHistory() {
+        val samples = JSONArray()
+            .put(sample(1_000L, 70, 2_800_000L, -2_600L, 4_200, 2, 1))
+            .put(sample(2_000L, 71, 2_850_000L, -2_500L, 4_200, 2, 1))
+        val backup = JSONObject()
+            .put("format", "doctor-akb-backup")
+            .put("version", 1)
+            .put("database", JSONObject().put("batterySamples", samples))
+            .put("preferences", JSONObject().put("doctor_akb_settings", JSONObject()
+                .put("battery_current_unit", "MICROAMPS")
+                .put("battery_current_sign_inverted", true)))
+        val migrated = BatteryTelemetryManager.migrateBackup(backup)
+        val settings = migrated.getJSONObject("preferences").getJSONObject("doctor_akb_settings")
+        assertEquals("AUTO", settings.getString("battery_current_unit"))
+        assertFalse(settings.getBoolean("battery_current_sign_inverted"))
+    }
+
     @Test fun autoMigrationCorrectsCableValuesOnlyWhenLegacyThresholdWouldHaveScaledThem() {
         val records = JSONArray().put(JSONObject()
             .put("averageCurrentMa", 12.0).put("averagePowerWatts", 0.05))

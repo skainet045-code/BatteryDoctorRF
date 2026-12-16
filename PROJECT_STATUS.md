@@ -309,3 +309,10 @@
 - `WidgetConfigureActivity` настраивает 3 тёмных варианта фона и альфа-канал независимо для каждого экземпляра виджета. Обновление выполняется от user-enabled сервиса и явного действия конфигурации; периодический интервал ОС не навязывается.
 - Foreground service обновляет оба виджета после записи реального сэмпла.
 - Следующий шаг: CI для виджетов и манифеста, затем проверка/исправление ошибок, аудит всех 9 модулей и финальный физический протокол.
+
+
+## CI corrections after task integration — 2026-12-16
+- CI #129 exposed a Kotlin smart-cast error for the custom getter `normalizedCurrentMilliAmps`; changed to a local immutable value before null/range check.
+- CI #130/#131 exposed stale duplicated HistoryScreen suffix following the filter insertion; rebuilt the HistoryScreen and InfoCard section cleanly with one definition and four independent filters.
+- Widget configuration now calls suspend Glance `updateAll` from the Activity lifecycle coroutine scope instead of a synchronous composable callback.
+- CI #132 is evaluating the widget additions; the next commit reruns the full workflow on the corrected tree.

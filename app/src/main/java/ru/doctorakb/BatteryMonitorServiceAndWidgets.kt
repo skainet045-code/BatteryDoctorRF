@@ -6,11 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
 import android.os.Bundle
 import android.widget.RemoteViews
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import androidx.glance.appwidget.updateAll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -131,8 +132,10 @@ class WidgetConfigureActivity : ComponentActivity() {
                             .putInt(backgroundKey(widgetId), color)
                             .putInt(alphaKey(widgetId), alpha.coerceIn(40, 255))
                             .apply()
-                        BatteryInfoWidget().updateAll(this)
-                        BatteryWideWidgetReceiver.requestUpdate(this)
+                        lifecycleScope.launch {
+                            BatteryInfoWidget().updateAll(this@WidgetConfigureActivity)
+                            BatteryWideWidgetReceiver.requestUpdate(this@WidgetConfigureActivity)
+                        }
                         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
                         finish()
                     },

@@ -280,7 +280,7 @@ private fun CableTestPanel(
 
 private enum class HistoryFilter(val label: String) {
     ALL("Все"),
-    CHARGE_SESSIONS("Сессии"),
+    CHARGE_SESSIONS("Сессии зарядки"),
     CABLE_TESTS("Кабель"),
     USB_TESTER("USB-тестер")
 }
@@ -297,6 +297,8 @@ internal fun HistoryScreen(
     onDeleteUsbTester: (String) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
+    val showSessions = selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CHARGE_SESSIONS
+
     Text("История", style = MaterialTheme.typography.headlineSmall)
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -310,52 +312,71 @@ internal fun HistoryScreen(
             )
         }
     }
-    Text("Разряд в покое", style = MaterialTheme.typography.titleLarge)
-    InfoCard("Ночных интервалов", idleSessions.size.toString())
-    if (idleSessions.isEmpty()) {
-        Text("Для учёта разряда выключите экран и отключите питание. Мониторинг должен оставаться включённым.", color = MaterialTheme.colorScheme.secondary)
-    } else {
-        idleSessions.takeLast(20).asReversed().forEach { idle ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(formatTime(idle.startedAt) + " — " + formatTime(idle.endedAt), style = MaterialTheme.typography.titleSmall)
-                    Text("${idle.startPercent}% → ${idle.endPercent}%", style = MaterialTheme.typography.titleLarge)
-                    Text("Длительность: ${idle.durationMinutes} мин · замеров: ${idle.sampleCount}")
-                    Text("Темп разряда: ${String.format(Locale.getDefault(), "%.2f", idle.percentPerHour)} п.п./ч")
-                }
-            }
-        }
-    }
-    if (sessions.isEmpty()) {
-        ElevatedCard(Modifier.fillMaxWidth()) {
+
+    if (showSessions) {
+        InfoCard("Сохранено сессий зарядки", sessions.size.toString())
+        Text("Разряд в покое", style = MaterialTheme.typography.titleLarge)
+        InfoCard("Ночных интервалов", idleSessions.size.toString())
+        if (idleSessions.isEmpty()) {
             Text(
-                "История начнёт заполняться после включения мониторинга и первой зарядной сессии.",
-                modifier = Modifier.padding(16.dp),
+                "Для учёта разряда выключите экран и отключите питание. Мониторинг должен оставаться включённым.",
                 color = MaterialTheme.colorScheme.secondary
             )
+        } else {
+            idleSessions.takeLast(20).asReversed().forEach { idle ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            formatTime(idle.startedAt) + " — " + formatTime(idle.endedAt),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text("${idle.startPercent}% → ${idle.endPercent}%", style = MaterialTheme.typography.titleLarge)
+                        Text("Длительность: ${idle.durationMinutes} мин · замеров: ${idle.sampleCount}")
+                        Text(
+                            "Темп разряда: ${String.format(Locale.getDefault(), "%.2f", idle.percentPerHour)} п.п./ч"
+                        )
+                    }
+                }
+            }
         }
-    } else {
-        sessions.forEach { session ->
+        Text("Сессии зарядки", style = MaterialTheme.typography.titleLarge)
+        if (sessions.isEmpty()) {
             ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val endTime = session.endedAt?.let { formatTime(it) } ?: "идёт сейчас"
-                    Text(formatTime(session.startedAt) + " — " + endTime, style = MaterialTheme.typography.titleSmall)
-                    Text(session.startPercent.toString() + "% → " + (session.endPercent?.toString() ?: "…"), style = MaterialTheme.typography.titleLarge)
-                    if (session.endedAt != null) {
-                        Text("Использовано циклов: " + formatCycles(session.usedCycles))
-                        Text("Взвешенный износ: " + formatCycles(session.weightedWear))
-                    } else Text("Итог циклов и износа будет рассчитан после отключения питания.")
-                    session.maxTemperatureC?.let { Text("Максимальная температура: " + it + " °C") }
-                    session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: " + it + " мВт") }
-                    session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: " + it.toInt() + " мА·ч") }
+                Text(
+                    "История начнёт заполняться после включения мониторинга и первой зарядной сессии.",
+                    modifier = Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        } else {
+            sessions.forEach { session ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val endTime = session.endedAt?.let { formatTime(it) } ?: "идёт сейчас"
+                        Text(formatTime(session.startedAt) + " — " + endTime, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            session.startPercent.toString() + "% → " + (session.endPercent?.toString() ?: "…"),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        if (session.endedAt != null) {
+                            Text("Использовано циклов: " + formatCycles(session.usedCycles))
+                            Text("Взвешенный износ: " + formatCycles(session.weightedWear))
+                        } else {
+                            Text("Итог циклов и износа будет рассчитан после отключения питания.")
+                        }
+                        session.maxTemperatureC?.let { Text("Максимальная температура: $it °C") }
+                        session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: $it мВт") }
+                        session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: ${it.toInt()} мА·ч") }
+                    }
                 }
             }
         }
     }
-    Spacer(Modifier.height(8.dp))
+
     if (selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CABLE_TESTS ||
         selectedFilter == HistoryFilter.USB_TESTER
     ) {
+        Spacer(Modifier.height(8.dp))
         if (selectedFilter != HistoryFilter.USB_TESTER) {
             Text("Тесты кабеля по телеметрии АКБ", style = MaterialTheme.typography.titleLarge)
         }
@@ -385,33 +406,3 @@ internal fun InfoCard(title: String, value: String) {
         }
     }
 }
-    if (selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CHARGE_SESSIONS) {
-        InfoCard("Сохранено сессий", sessions.size.toString())
-    }
-
-    Spacer(Modifier.height(8.dp))
-    Text("Тесты кабелей и адаптеров", style = MaterialTheme.typography.titleLarge)
-    CableTestPanel(
-        records = cableRecords,
-        onSave = onSaveCableTest,
-        onDelete = onDeleteCableTest,
-        usbTesterRecords = usbTesterRecords,
-        onSaveUsbTester = onSaveUsbTester,
-        onDeleteUsbTester = onDeleteUsbTester
-    )
-}
-
-@Composable
-internal fun InfoCard(title: String, value: String) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Text(value, style = MaterialTheme.typography.titleMedium)
-        }
-    }
-}
-

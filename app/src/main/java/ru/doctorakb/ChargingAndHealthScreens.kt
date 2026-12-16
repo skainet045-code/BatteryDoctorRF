@@ -95,8 +95,9 @@ internal fun ChargingAndHealthDetails(
         )
     } else {
         InfoCard("Осталось работы от АКБ", runtime?.let(::formatBatteryDuration) ?: "Недостаточно данных")
+        val currentWhileDischarging = reading?.normalizedCurrentMilliAmps
         if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
-            (reading.normalizedCurrentMilliAmps == null || abs(reading.normalizedCurrentMilliAmps) < 1.0)
+            (currentWhileDischarging == null || abs(currentWhileDischarging) < 1.0)
         ) {
             Text(
                 "Контроллер на разряде не передаёт достоверный ток. Нулевую мощность не показываем как измерение.",

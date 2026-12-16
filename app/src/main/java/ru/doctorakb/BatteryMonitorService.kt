@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
@@ -23,33 +24,40 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
-/**
- * User-started foreground sampler. It records readings locally and evaluates
- * the user's alert preferences; it never uploads battery data.
- */
+/** User-started local battery sampler; no battery data is uploaded. */
 class BatteryMonitorService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sampleMutex = Mutex()
     private lateinit var batteryManager: BatteryManager
     private lateinit var store: BatteryStore
+    private lateinit var idleDrainTracker: IdleDrainTracker
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var speechReady = false
     @Volatile private var speechClosed = false
+    @Volatile private var screenOff = false
     private var receiverRegistered = false
+    private var screenReceiverRegistered = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
-                recordReading(intent)
+            if (intent?.action == Intent.ACTION_BATTERY_CHANGED) recordReading(intent)
+        }
+    }
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOff = true
+                Intent.ACTION_SCREEN_ON -> {
+                    screenOff = false
+                    serviceScope.launch { runCatching { idleDrainTracker.finish() } }
+                }
             }
         }
     }
-
     private val periodicSampler = object : Runnable {
         override fun run() {
-            val sticky = readStickyBatteryIntent()
-            if (sticky != null) recordReading(sticky)
+            readStickyBatteryIntent()?.let(::recordReading)
             mainHandler.postDelayed(this, SAMPLE_INTERVAL_MS)
         }
     }
@@ -58,6 +66,8 @@ class BatteryMonitorService : Service() {
         super.onCreate()
         batteryManager = getSystemService(BatteryManager::class.java)
         store = BatteryStore(applicationContext)
+        idleDrainTracker = IdleDrainTracker(applicationContext)
+        screenOff = !(getSystemService(PowerManager::class.java)?.isInteractive ?: true)
         BatteryNotifications.createChannels(this)
         speechClosed = false
         textToSpeech = TextToSpeech(applicationContext) { status ->
@@ -77,25 +87,18 @@ class BatteryMonitorService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-
         if (intent?.action != ACTION_START && !BatteryAlertSettings.isMonitoringEnabled(this)) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-
         BatteryAlertSettings.setMonitoringEnabled(this, true)
         val initial = BatteryNotifications.buildOngoing(this, store.latestReading())
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                BatteryNotifications.MONITOR_NOTIFICATION_ID,
-                initial,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, initial)
-        }
+            startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, initial)
 
         val sticky = registerBatteryReceiverIfNeeded()
+        registerScreenReceiverIfNeeded()
         if (sticky != null) recordReading(sticky)
         mainHandler.removeCallbacks(periodicSampler)
         mainHandler.postDelayed(periodicSampler, SAMPLE_INTERVAL_MS)
@@ -106,7 +109,6 @@ class BatteryMonitorService : Service() {
         @Suppress("DEPRECATION")
         return registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     }
-
     private fun registerBatteryReceiverIfNeeded(): Intent? {
         if (receiverRegistered) return null
         val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -119,6 +121,20 @@ class BatteryMonitorService : Service() {
         receiverRegistered = true
         return sticky
     }
+    private fun registerScreenReceiverIfNeeded() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenReceiver, filter)
+        }
+        screenReceiverRegistered = true
+    }
 
     private fun recordReading(intent: Intent) {
         val reading = BatteryReading.fromBatteryIntent(batteryManager, intent)
@@ -126,15 +142,10 @@ class BatteryMonitorService : Service() {
             try {
                 sampleMutex.withLock {
                     store.record(reading)
+                    idleDrainTracker.record(reading, screenOff)
                     val alertSettings = BatteryAlertSettings.load(applicationContext)
-                    val spokenMessages = BatteryNotifications.evaluate(
-                        applicationContext,
-                        reading,
-                        alertSettings
-                    )
-                    if (alertSettings.voiceAlertsEnabled) {
-                        spokenMessages.forEach(::speakAlert)
-                    }
+                    val spokenMessages = BatteryNotifications.evaluate(applicationContext, reading, alertSettings)
+                    if (alertSettings.voiceAlertsEnabled) spokenMessages.forEach(::speakAlert)
                     val updated = BatteryNotifications.buildOngoing(applicationContext, reading)
                     getSystemService(android.app.NotificationManager::class.java)
                         .notify(BatteryNotifications.MONITOR_NOTIFICATION_ID, updated)
@@ -147,7 +158,6 @@ class BatteryMonitorService : Service() {
             }
         }
     }
-
     private fun speakAlert(message: String) {
         if (!speechReady || speechClosed) return
         textToSpeech?.speak(message, TextToSpeech.QUEUE_ADD, null, "doctor-akb-alert")
@@ -161,18 +171,17 @@ class BatteryMonitorService : Service() {
         textToSpeech = null
         mainHandler.removeCallbacks(periodicSampler)
         if (receiverRegistered) {
-            try {
-                unregisterReceiver(batteryReceiver)
-            } catch (_: IllegalArgumentException) {
-                // Already unregistered by the platform.
-            }
+            runCatching { unregisterReceiver(batteryReceiver) }
             receiverRegistered = false
+        }
+        if (screenReceiverRegistered) {
+            runCatching { unregisterReceiver(screenReceiver) }
+            screenReceiverRegistered = false
         }
         serviceScope.cancel()
         store.close()
         super.onDestroy()
     }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {

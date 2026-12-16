@@ -126,6 +126,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     var selected by remember { mutableStateOf(Screen.CHARGE) }
     var reading by remember { mutableStateOf(readCurrentBattery(context)) }
     var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
+    var idleSessions by remember { mutableStateOf(emptyList<IdleDrainSession>()) }
     var estimatedCapacity by remember { mutableStateOf<Double?>(null) }
     var settings by remember { mutableStateOf(BatteryAlertSettings.load(context)) }
     val cableRepository = remember(context) { CableTestRepository(context) }
@@ -194,6 +195,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 }
             }
             sessions = data.first
+            idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
             estimatedCapacity = data.second
             if (reading == null) reading = data.third
             monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
@@ -277,7 +279,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         cableRecords = cableRecords,
                         onSaveCableTest = { cableRecords = cableRepository.save(it) }
                     )
-                    Screen.HISTORY -> HistoryScreen(sessions)
+                    Screen.HISTORY -> HistoryScreen(sessions, idleSessions)
                 }
             }
         }
@@ -653,9 +655,26 @@ private fun AlertSwitch(
 }
 
 @Composable
-private fun HistoryScreen(sessions: List<ChargeSession>) {
+private fun HistoryScreen(sessions: List<ChargeSession>, idleSessions: List<IdleDrainSession>) {
     Text("История зарядок", style = MaterialTheme.typography.headlineSmall)
     InfoCard("Сохранено сессий", sessions.size.toString())
+    Text("Разряд в покое", style = MaterialTheme.typography.titleLarge)
+    InfoCard("Ночных интервалов", idleSessions.size.toString())
+    if (idleSessions.isEmpty()) {
+        Text("Для учёта разряда выключите экран и отключите питание. Мониторинг должен оставаться включённым.", color = MaterialTheme.colorScheme.secondary)
+    } else {
+        idleSessions.takeLast(20).asReversed().forEach { idle ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(formatTime(idle.startedAt) + " — " + formatTime(idle.endedAt), style = MaterialTheme.typography.titleSmall)
+                    Text("${idle.startPercent}% → ${idle.endPercent}%", style = MaterialTheme.typography.titleLarge)
+                    Text("Длительность: ${idle.durationMinutes} мин · замеров: ${idle.sampleCount}")
+                    Text("Темп разряда: ${String.format(Locale.getDefault(), "%.2f", idle.percentPerHour)} п.п./ч")
+                }
+            }
+        }
+    }
+    Text("История зарядок", style = MaterialTheme.typography.titleLarge)
     if (sessions.isEmpty()) {
         Text(
             "История начнёт заполняться после включения мониторинга и первой зарядной сессии.",

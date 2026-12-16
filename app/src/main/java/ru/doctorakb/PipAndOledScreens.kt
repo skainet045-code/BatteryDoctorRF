@@ -73,9 +73,10 @@ internal fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modi
             Text(
                 reading?.let { sample ->
                     val signedCurrent = sample.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }
+                    val signedPower = sample.signedPowerWatts
                     when {
-                        sample.signedPowerWatts != null ->
-                            String.format(Locale.getDefault(), "%+.2f Вт", sample.signedPowerWatts)
+                        signedPower != null ->
+                            String.format(Locale.getDefault(), "%+.2f Вт", signedPower)
                         signedCurrent != null -> String.format(Locale.getDefault(), "%+.0f мА", signedCurrent)
                         else -> null
                     }

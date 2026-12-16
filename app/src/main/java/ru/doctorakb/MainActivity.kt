@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.app.PictureInPictureParams
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -68,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +85,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val recovery = runCatching { AppBackupManager(applicationContext).recoverInterruptedImport() }
+        val recovery = runCatching {
+            AppBackupManager(applicationContext).recoverInterruptedImport()
+            BatteryTelemetryManager.migrateLocalData(applicationContext)
+        }
         if (recovery.isFailure) {
             Toast.makeText(this, "Не удалось восстановить данные после прерванного импорта. Повторите запуск позже.", Toast.LENGTH_LONG).show()
             finish()
@@ -137,7 +142,9 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     var reading by remember { mutableStateOf(readCurrentBattery(context)) }
     var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
     var idleSessions by remember { mutableStateOf(emptyList<IdleDrainSession>()) }
-    var estimatedCapacity by remember { mutableStateOf<Double?>(null) }
+    var estimatedCapacity by remember { mutableStateOf<BatteryHealthEstimate?>(null) }
+    var sessionReadings by remember { mutableStateOf(emptyList<BatteryReading>()) }
+    var graphReadings by remember { mutableStateOf(emptyList<BatteryReading>()) }
     var settings by remember { mutableStateOf(BatteryAlertSettings.load(context)) }
     val cableRepository = remember(context) { CableTestRepository(context) }
     var cableRecords by remember { mutableStateOf(cableRepository.load()) }
@@ -180,6 +187,8 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     fun saveSettings(next: BatteryAlertSettings) {
         settings = next
         next.save(context)
+        // Apply OEM current-unit and polarity changes to every visible surface immediately.
+        reading = readCurrentBattery(context)
     }
 
     fun startMonitoringService() {
@@ -244,15 +253,22 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         }
         while (true) {
             reading = readCurrentBattery(context)
+            val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
             val data = withContext(Dispatchers.IO) {
                 BatteryStore(context).use { store ->
-                    Triple(store.recentSessions(100), store.estimatedCapacityMah(), store.latestReading())
+                    Triple(
+                        store.recentSessions(100),
+                        store.estimatedCapacityMah(reading),
+                        Triple(store.latestReading(), store.currentSessionReadings(), store.recentReadingsSince(windowStart))
+                    )
                 }
             }
             sessions = data.first
             idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
             estimatedCapacity = data.second
-            if (reading == null) reading = data.third
+            if (reading == null) reading = data.third.first
+            sessionReadings = data.third.second
+            graphReadings = data.third.third
             monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
             notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -301,12 +317,14 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 } else when (selected) {
                     Screen.CHARGE -> ChargeScreen(
                         reading,
-                        BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity, settings.dualCellEnabled),
+                        BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity?.capacityMah, settings.dualCellEnabled),
+                        sessionReadings = sessionReadings,
+                        graphReadings = graphReadings,
                         onEnterPip = onEnterPip,
                         onEnterNightClock = onEnterNightClock
                     )
                     Screen.HEALTH -> HealthScreen(
-                        estimatedCapacity = estimatedCapacity,
+                        estimate = estimatedCapacity,
                         designCapacityText = designCapacityText,
                         onDesignCapacityChange = {
                             designCapacityText = it
@@ -324,7 +342,10 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         designCapacityError = designCapacityError,
                         sessions = sessions,
                         dualCellEnabled = settings.dualCellEnabled,
-                        onDualCellChange = { saveSettings(settings.copy(dualCellEnabled = it)) }
+                        onDualCellChange = { saveSettings(settings.copy(dualCellEnabled = it)) },
+                        hardwareCycleCount = reading?.hardwareCycleCount,
+                        hardwareFullCapacityMah = reading?.hardwareFullCapacityMah,
+                        hardwareDesignCapacityMah = reading?.hardwareDesignCapacityMah
                     )
                     Screen.CONTROL -> ControlScreen(
                         monitoring = monitoring,
@@ -336,6 +357,16 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             )
+                        },
+                        batteryOptimizationIgnored = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                            context.getSystemService(PowerManager::class.java)
+                                ?.isIgnoringBatteryOptimizations(context.packageName) == true,
+                        onOpenBatteryOptimization = {
+                            val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                .setData(Uri.parse("package:" + context.packageName))
+                            runCatching { context.startActivity(request) }.onFailure {
+                                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            }
                         },
                         onStart = { requestMonitoringStart() },
                         onStop = { stopMonitoring() },
@@ -358,57 +389,11 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
 }
 
 @Composable
-private fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
-    val percent = reading?.percent?.let { "$it%" } ?: "—"
-    val temperature = reading?.temperatureC
-        ?.let { String.format(Locale.getDefault(), "%.1f°", it) } ?: "—"
-    val power = reading?.powerWatts
-        ?.let { String.format(Locale.getDefault(), "%.1f Вт", it) } ?: "—"
-    val status = when {
-        reading == null -> "Нет данных от системы"
-        reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Заряжен"
-        reading.charging -> "Заряжается"
-        reading.plugged -> "Питание подключено"
-        else -> "Разряжается"
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("ЗАРЯД", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text(percent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("ТЕМПЕРАТУРА", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text(temperature, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("МОЩНОСТЬ АКБ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text(power, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-@Composable
 private fun ChargeScreen(
     reading: BatteryReading?,
     estimatedCapacityMah: Double?,
+    sessionReadings: List<BatteryReading>,
+    graphReadings: List<BatteryReading>,
     onEnterPip: () -> Unit,
     onEnterNightClock: () -> Unit
 ) {
@@ -441,17 +426,28 @@ private fun ChargeScreen(
     reading?.technology?.let { InfoCard("Химия / технология", it) }
     InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
     InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
-    val currentMa = reading?.normalizedCurrentMilliAmps
-    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%.0f мА", it) } ?: "Нет данных")
+    val currentMa = reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }
+    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%+.0f мА", it) } ?: "Нет достоверного тока")
     InfoCard(
         "Мощность на стороне АКБ",
-        reading?.powerWatts?.let { String.format(Locale.getDefault(), "%.2f Вт", it) }
+        reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
             ?: "Нет достоверного показания"
     )
-    val minutesTo80 = BatteryDiagnostics.minutesToTarget(percent, 80, estimatedCapacityMah, currentMa)
-    val minutesTo100 = BatteryDiagnostics.minutesToTarget(percent, 100, estimatedCapacityMah, currentMa)
-    InfoCard("До 80%", minutesTo80?.let(::formatDuration) ?: "Недостаточно данных для прогноза")
-    InfoCard("До 100%", minutesTo100?.let(::formatDuration) ?: "Недостаточно данных для прогноза")
+    if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
+        currentMa == null
+    ) {
+        Text(
+            "Контроллер АКБ не передаёт ток в режиме разряда — подключите зарядное устройство.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+    }
+    ChargingAndHealthDetails(
+        reading = reading,
+        sessionReadings = sessionReadings,
+        graphReadings = graphReadings,
+        estimatedCapacityMah = estimatedCapacityMah
+    )
     if (reading?.plugType == BatteryManager.BATTERY_PLUGGED_USB) {
         Text(
             "Система определяет подключение как USB. Если ожидалась зарядка от сетевого адаптера, проверьте кабель, разъём и блок питания.",
@@ -468,65 +464,14 @@ private fun ChargeScreen(
 }
 
 @Composable
-private fun HealthScreen(
-    estimatedCapacity: Double?,
-    designCapacityText: String,
-    onDesignCapacityChange: (String) -> Unit,
-    onSaveDesignCapacity: () -> Unit,
-    designCapacityError: Boolean,
-    sessions: List<ChargeSession>,
-    dualCellEnabled: Boolean,
-    onDualCellChange: (Boolean) -> Unit
-) {
-    val effectiveEstimatedCapacity = BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity, dualCellEnabled)
-    val effectiveDesignCapacity = BatteryDiagnostics.effectiveCapacityMah(designCapacityText.toIntOrNull()?.toDouble(), dualCellEnabled)?.toInt()
-    val health = BatterySessionMath.healthPercent(effectiveEstimatedCapacity, effectiveDesignCapacity)
-    Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
-    InfoCard(
-        "Оценка доступной ёмкости",
-        effectiveEstimatedCapacity?.let { it.toInt().toString() + " мА·ч" }
-            ?: "Недостаточно данных: нужны минимум три зарядные сессии со счётчиком заряда"
-    )
-    InfoCard("Оценка относительно проектной ёмкости", health?.toString()?.plus("%") ?: "Пока не рассчитана")
-    AlertSwitch(
-        title = "Двухъячеечная батарея (×2)",
-        checked = dualCellEnabled,
-        onCheckedChange = onDualCellChange
-    )
-    Text(
-        "Включайте вручную, только если значения счётчика и проектной ёмкости указаны для одной ячейки. Автоопределение не выполняется.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    OutlinedTextField(
-        value = designCapacityText,
-        onValueChange = onDesignCapacityChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text("Проектная ёмкость, мА·ч") },
-        supportingText = {
-            Text(if (designCapacityError) "Введите значение от 500 до 20 000 мА·ч" else "Укажите ёмкость из характеристик устройства")
-        },
-        isError = designCapacityError,
-        singleLine = true
-    )
-    Button(onClick = onSaveDesignCapacity) { Text("Сохранить ёмкость") }
-    InfoCard("Использовано циклов (100 последних сессий)", formatCycles(sessions.sumOf { it.usedCycles }))
-    InfoCard("Взвешенный износ (100 последних сессий)", formatCycles(sessions.sumOf { it.weightedWear }))
-    Text(
-        "Значения циклов и износа рассчитываются по диапазонам уровня заряда. Оценка ёмкости — приблизительная " +
-            "и доступна только при наличии счётчика заряда в Android; она не является заводской диагностикой.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-}
-
-@Composable
 private fun ControlScreen(
     monitoring: Boolean,
     settings: BatteryAlertSettings,
     notificationPermissionGranted: Boolean,
     notificationSettingsRequired: Boolean,
     onOpenNotificationSettings: () -> Unit,
+    batteryOptimizationIgnored: Boolean,
+    onOpenBatteryOptimization: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onSettingsChange: (BatteryAlertSettings) -> Unit,
@@ -571,14 +516,26 @@ private fun ControlScreen(
         Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.AUTO)) }, enabled = settings.currentUnit != CurrentUnit.AUTO) { Text("Авто") }
         Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MILLIAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MILLIAMPS) { Text("мА") }
         Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MICROAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MICROAMPS) { Text("мкА") }
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.DIVIDE_BY_TEN)) }, enabled = settings.currentUnit != CurrentUnit.DIVIDE_BY_TEN) { Text("÷10") }
     }
+    ManufacturerProfileSelector(
+        selectedProfile = settings.manufacturerProfile,
+        onProfileSelected = { onSettingsChange(settings.copy(manufacturerProfile = it)) }
+    )
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))
+    }
+    AlertSwitch("Экран тревоги со звуком", settings.alarmScreenEnabled) {
+        onSettingsChange(settings.copy(alarmScreenEnabled = it))
     }
     Text(
         "Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
+    )
+    BatteryOptimizationCard(
+        ignoringOptimizations = batteryOptimizationIgnored,
+        onOpenSettings = onOpenBatteryOptimization
     )
     Text("Пороги оповещений", style = MaterialTheme.typography.titleLarge)
     AlertSwitch("Низкий уровень заряда", settings.lowBatteryEnabled) {
@@ -619,243 +576,7 @@ private fun ControlScreen(
 }
 
 @Composable
-private fun CableTestPanel(
-    records: List<CableTestRecord>,
-    onSave: (CableTestRecord) -> Unit,
-    onDelete: (String) -> Unit,
-    usbTesterRecords: List<UsbTesterRecord>,
-    onSaveUsbTester: (UsbTesterRecord) -> Unit,
-    onDeleteUsbTester: (String) -> Unit
-) {
-    val context = LocalContext.current
-    var adapterName by remember { mutableStateOf("") }
-    var usbCableName by remember { mutableStateOf("") }
-    var usbVoltageText by remember { mutableStateOf("") }
-    var usbCurrentText by remember { mutableStateOf("") }
-    var usbMeasurementPoint by remember { mutableStateOf(UsbMeasurementPoint.CABLE_END) }
-    var usbInputError by remember { mutableStateOf<String?>(null) }
-    var testName by remember { mutableStateOf("") }
-    var running by remember { mutableStateOf(false) }
-    var secondsLeft by remember { mutableStateOf(30) }
-    var samples by remember { mutableStateOf(emptyList<Double>()) }
-    var evaluation by remember { mutableStateOf<CableTestEvaluation?>(null) }
-
-    LaunchedEffect(running) {
-        if (running) {
-            val collected = mutableListOf<Double>()
-            val readings = mutableListOf<BatteryReading>()
-            samples = emptyList()
-            evaluation = null
-            secondsLeft = 30
-            repeat(30) { second ->
-                val sample = readCurrentBattery(context)
-                val current = sample?.normalizedCurrentMilliAmps
-                if (sample != null && current != null && current > 0.0) {
-                    collected.add(current)
-                    readings.add(sample)
-                    samples = collected.toList()
-                }
-                delay(1_000)
-                secondsLeft = 29 - second
-            }
-            evaluation = CableTestMath.evaluate(collected, minimumSamples = 10)?.copy(
-                averagePowerWatts = readings.mapNotNull { it.powerWatts }.takeIf { it.isNotEmpty() }?.average(),
-                batteryPercent = readings.lastOrNull()?.percent,
-                temperatureC = readings.lastOrNull()?.temperatureC?.toDouble()
-            )
-            running = false
-        }
-    }
-
-    Text("Тест кабеля и зарядного устройства", style = MaterialTheme.typography.titleLarge)
-    Text(
-        "Измерение длится 30 секунд. Сравнивайте результаты на одном телефоне при одинаковом уровне заряда и температуре.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    OutlinedTextField(
-        value = testName,
-        onValueChange = { testName = it.take(40) },
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text("Название кабеля / адаптера") },
-        singleLine = true,
-        enabled = !running
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { running = true }, enabled = !running) { Text("Начать 30-секундный тест") }
-        if (running) Button(onClick = { running = false }) { Text("Остановить") }
-    }
-    if (running) Text("Осталось: $secondsLeft с · пригодных замеров: ${samples.size}")
-    evaluation?.let { result ->
-        InfoCard("Средний ток батареи", String.format(Locale.getDefault(), "%.0f мА", result.averageCurrentMa))
-        InfoCard("Стабильность показаний", result.stabilityPercent.toString() + "%")
-        result.averagePowerWatts?.let { InfoCard("Средняя мощность АКБ", String.format(Locale.getDefault(), "%.2f Вт", it)) }
-        result.batteryPercent?.let { InfoCard("Заряд во время теста", "$it%") }
-        result.temperatureC?.let { InfoCard("Температура АКБ", String.format(Locale.getDefault(), "%.1f °C", it)) }
-        Text("Оценка описывает стабильность тока батареи, а не качество USB-кабеля и не мощность на USB-входе.")
-        Button(
-            onClick = {
-                val record = CableTestMath.createRecord(
-                    name = testName,
-                    averageCurrentMa = result.averageCurrentMa,
-                    stabilityPercent = result.stabilityPercent,
-                    sampleCount = result.sampleCount,
-                    recordedAt = System.currentTimeMillis(),
-                    averagePowerWatts = result.averagePowerWatts,
-                    batteryPercent = result.batteryPercent,
-                    temperatureC = result.temperatureC
-                )
-                if (record != null) {
-                    onSave(record)
-                    evaluation = null
-                    testName = ""
-                }
-            },
-            enabled = true
-        ) { Text("Сохранить результат") }
-    }
-    if (!running && samples.isNotEmpty() && evaluation == null) {
-        Text(
-            "Недостаточно достоверных замеров для результата. Проверьте, что зарядка подключена, и повторите тест.",
-            color = MaterialTheme.colorScheme.secondary,
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-    Spacer(Modifier.height(12.dp))
-    Text("Ручной замер USB-тестером", style = MaterialTheme.typography.titleMedium)
-    Text(
-        "Перенесите показания внешнего USB-тестера. Это данные прибора, не датчики телефона. Для сравнения сохраните один замер на выходе адаптера и второй на конце кабеля при одинаковом режиме зарядки и близкой нагрузке.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    OutlinedTextField(
-        value = adapterName, onValueChange = { adapterName = it.take(40) },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Адаптер (название / модель)") }, singleLine = true
-    )
-    OutlinedTextField(
-        value = usbCableName, onValueChange = { usbCableName = it.take(40) },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Кабель (название)") }, singleLine = true
-    )
-    OutlinedTextField(
-        value = usbVoltageText, onValueChange = { usbVoltageText = it.take(12).replace(',', '.') },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Напряжение USB, В") }, singleLine = true
-    )
-    OutlinedTextField(
-        value = usbCurrentText, onValueChange = { usbCurrentText = it.take(12).replace(',', '.') },
-        modifier = Modifier.fillMaxWidth(), label = { Text("Ток USB, А") }, singleLine = true
-    )
-    Text("Точка измерения", style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-            onClick = { usbMeasurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT },
-            enabled = usbMeasurementPoint != UsbMeasurementPoint.ADAPTER_OUTPUT
-        ) { Text("Выход адаптера") }
-        Button(
-            onClick = { usbMeasurementPoint = UsbMeasurementPoint.CABLE_END },
-            enabled = usbMeasurementPoint != UsbMeasurementPoint.CABLE_END
-        ) { Text("Конец кабеля") }
-    }
-    Button(onClick = {
-        val voltage = usbVoltageText.toDoubleOrNull()
-        val current = usbCurrentText.toDoubleOrNull()
-        val record = if (voltage != null && current != null) UsbTesterMeasurement.create(
-            adapterName, usbCableName, voltage, current, System.currentTimeMillis(),
-            measurementPoint = usbMeasurementPoint
-        ) else null
-        if (record == null) {
-            usbInputError = "Проверьте названия и значения: напряжение 1–50 В, ток больше 0 и не выше 20 А."
-        } else {
-            onSaveUsbTester(record)
-            adapterName = ""
-            usbCableName = ""
-            usbVoltageText = ""
-            usbCurrentText = ""
-            usbInputError = null
-        }
-    }) { Text("Сохранить показания USB") }
-    usbInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-    if (usbTesterRecords.isNotEmpty()) {
-        Text("Измерения USB-тестера", style = MaterialTheme.typography.titleMedium)
-        usbTesterRecords.forEach { record ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(record.adapterName + " · " + record.cableName, fontWeight = FontWeight.SemiBold)
-                    Text(String.format(Locale.getDefault(), "%.2f В × %.3f А = %.2f Вт", record.voltageV, record.currentA, record.powerW))
-                    Text(
-                        when (record.measurementPoint) {
-                            UsbMeasurementPoint.ADAPTER_OUTPUT -> "Точка: выход адаптера"
-                            UsbMeasurementPoint.CABLE_END -> "Точка: конец кабеля"
-                            UsbMeasurementPoint.UNSPECIFIED -> "Точка измерения не указана (старая запись)"
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(formatTime(record.recordedAt), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { onDeleteUsbTester(record.id) }) { Text("Удалить замер USB") }
-                }
-            }
-        }
-        UsbTesterMeasurement.compare(usbTesterRecords)?.let { comparison ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Разница напряжения до и после кабеля", fontWeight = FontWeight.SemiBold)
-                    Text(String.format(
-                        Locale.getDefault(),
-                        "%+.3f В (%+.1f%%)",
-                        comparison.voltageDropV,
-                        comparison.voltageDropPercent
-                    ), style = MaterialTheme.typography.titleLarge)
-                    Text(String.format(
-                        Locale.getDefault(),
-                        "Адаптер: %.2f В · конец кабеля: %.2f В · ток: %.2f А",
-                        comparison.adapterVoltageV,
-                        comparison.cableEndVoltageV,
-                        comparison.currentA
-                    ))
-                    Text(
-                        if (comparison.voltageDropV >= 0.0)
-                            "Положительное значение означает, что на конце кабеля напряжение ниже."
-                        else
-                            "Отрицательное значение означает, что на конце кабеля измерено напряжение выше; перепроверьте точки и условия измерения."
-                    )
-                    comparison.estimatedResistanceMilliOhms?.let { resistance ->
-                        Text(String.format(
-                            Locale.getDefault(),
-                            "Оценка сопротивления кабеля и контактов: %.1f мОм",
-                            resistance
-                        ))
-                    }
-                    comparison.estimatedLossWatts?.let { loss ->
-                        Text(String.format(
-                            Locale.getDefault(),
-                            "Расчётные потери мощности: %.2f Вт",
-                            loss
-                        ))
-                    }
-                    Text("Сопротивление и потери рассчитаны по разнице напряжения и среднему току; это оценка всего участка вместе с контактами, а не лабораторное измерение кабеля. Пара подобрана для одного адаптера и кабеля, при близком токе (разница не более 5% или 0,05 А) и интервале до 30 минут. Режим USB-PD и нагрузка должны оставаться одинаковыми.")
-                }
-            }
-        }
-    }
-    if (records.isNotEmpty()) {
-        Text("Сравнение сохранённых результатов", style = MaterialTheme.typography.titleMedium)
-        records.forEachIndexed { index, record ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${index + 1}. ${record.name}", fontWeight = FontWeight.SemiBold)
-                    Text("Стабильность: ${record.stabilityPercent}% · средний ток АКБ: ${record.averageCurrentMa.toInt()} мА")
-                    Text("Замеров: ${record.sampleCount} · ${formatTime(record.recordedAt)}", style = MaterialTheme.typography.bodySmall)
-                    record.averagePowerWatts?.let { Text("Мощность АКБ: ${String.format(Locale.getDefault(), "%.2f", it)} Вт") }
-                    record.batteryPercent?.let { Text("Заряд: ${it}%") }
-                    record.temperatureC?.let { Text("Температура: ${String.format(Locale.getDefault(), "%.1f", it)} °C") }
-                    TextButton(onClick = { onDelete(record.id) }) { Text("Удалить замер") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AlertSwitch(
+internal fun AlertSwitch(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
@@ -869,99 +590,19 @@ private fun AlertSwitch(
     }
 }
 
-@Composable
-private fun HistoryScreen(
-    sessions: List<ChargeSession>,
-    idleSessions: List<IdleDrainSession>,
-    cableRecords: List<CableTestRecord>,
-    usbTesterRecords: List<UsbTesterRecord>,
-    onDeleteCableTest: (String) -> Unit,
-    onSaveCableTest: (CableTestRecord) -> Unit,
-    onSaveUsbTester: (UsbTesterRecord) -> Unit,
-    onDeleteUsbTester: (String) -> Unit
-) {
-    Text("История зарядок", style = MaterialTheme.typography.headlineSmall)
-    InfoCard("Сохранено сессий", sessions.size.toString())
-    Text("Разряд в покое", style = MaterialTheme.typography.titleLarge)
-    InfoCard("Ночных интервалов", idleSessions.size.toString())
-    if (idleSessions.isEmpty()) {
-        Text("Для учёта разряда выключите экран и отключите питание. Мониторинг должен оставаться включённым.", color = MaterialTheme.colorScheme.secondary)
-    } else {
-        idleSessions.takeLast(20).asReversed().forEach { idle ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(formatTime(idle.startedAt) + " — " + formatTime(idle.endedAt), style = MaterialTheme.typography.titleSmall)
-                    Text("${idle.startPercent}% → ${idle.endPercent}%", style = MaterialTheme.typography.titleLarge)
-                    Text("Длительность: ${idle.durationMinutes} мин · замеров: ${idle.sampleCount}")
-                    Text("Темп разряда: ${String.format(Locale.getDefault(), "%.2f", idle.percentPerHour)} п.п./ч")
-                }
-            }
-        }
-    }
-    if (sessions.isEmpty()) {
-        ElevatedCard(Modifier.fillMaxWidth()) {
-            Text(
-                "История начнёт заполняться после включения мониторинга и первой зарядной сессии.",
-                modifier = Modifier.padding(16.dp),
-                color = MaterialTheme.colorScheme.secondary
-            )
-        }
-    } else {
-        sessions.forEach { session ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val endTime = session.endedAt?.let { formatTime(it) } ?: "идёт сейчас"
-                    Text(formatTime(session.startedAt) + " — " + endTime, style = MaterialTheme.typography.titleSmall)
-                    Text(session.startPercent.toString() + "% → " + (session.endPercent?.toString() ?: "…"), style = MaterialTheme.typography.titleLarge)
-                    if (session.endedAt != null) {
-                        Text("Использовано циклов: " + formatCycles(session.usedCycles))
-                        Text("Взвешенный износ: " + formatCycles(session.weightedWear))
-                    } else Text("Итог циклов и износа будет рассчитан после отключения питания.")
-                    session.maxTemperatureC?.let { Text("Максимальная температура: " + it + " °C") }
-                    session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: " + it + " мВт") }
-                    session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: " + it.toInt() + " мА·ч") }
-                }
-            }
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    Text("Тесты кабелей и адаптеров", style = MaterialTheme.typography.titleLarge)
-    CableTestPanel(
-        records = cableRecords,
-        onSave = onSaveCableTest,
-        onDelete = onDeleteCableTest,
-        usbTesterRecords = usbTesterRecords,
-        onSaveUsbTester = onSaveUsbTester,
-        onDeleteUsbTester = onDeleteUsbTester
-    )
-}
-
-@Composable
-private fun InfoCard(title: String, value: String) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Text(value, style = MaterialTheme.typography.titleMedium)
-        }
-    }
-}
-
-private fun readCurrentBattery(context: Context): BatteryReading? {
+internal fun readCurrentBattery(context: Context): BatteryReading? {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     val manager = context.getSystemService(BatteryManager::class.java) ?: return null
     val settings = BatteryAlertSettings.load(context)
-    return BatteryTelemetryReader.read(
-        manager, intent,
-        currentUnit = settings.currentUnit,
-        invertCurrentSign = settings.invertCurrentSign
+    return KernelAndBatteryReader.read(
+        context = context,
+        manager = manager,
+        intent = intent,
+        settings = settings
     )
 }
 
-private fun formatCycles(value: Double): String = String.format(Locale.US, "%.2f", value)
+internal fun formatCycles(value: Double): String = String.format(Locale.US, "%.2f", value)
 
 private fun formatDuration(minutes: Long): String {
     val hours = minutes / 60
@@ -969,37 +610,7 @@ private fun formatDuration(minutes: Long): String {
     return if (hours > 0) "$hours ч $remainder мин" else "$remainder мин"
 }
 
-private fun formatTime(timestamp: Long): String =
+internal fun formatTime(timestamp: Long): String =
     SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))
 
 
-@Composable
-private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    var clockText by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
-    var shiftStep by remember { mutableStateOf(0) }
-    BackHandler(onBack = onExit)
-    DisposableEffect(context) {
-        val activity = context as? Activity
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
-    LaunchedEffect(Unit) {
-        var seconds = 0
-        while (true) {
-            clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            delay(1_000)
-            seconds += 1
-            if (seconds % 60 == 0) shiftStep += 1
-        }
-    }
-    val shift = NightClockPosition.offsetForStep(shiftStep)
-    Box(modifier.fillMaxSize().background(Color.Black).clickable(onClick = onExit), contentAlignment = Alignment.Center) {
-        Column(Modifier.offset(x = shift.first.dp, y = shift.second.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(clockText, color = Color(0xFF477A58), fontSize = 76.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
-            Text("АКБ " + (reading?.percent?.let { "$it%" } ?: "—"), color = Color(0xFF355C43), style = MaterialTheme.typography.titleLarge)
-            Text(reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "— °C", color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge)
-            Text("Коснитесь экрана, чтобы выйти", color = Color(0xFF294633), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}

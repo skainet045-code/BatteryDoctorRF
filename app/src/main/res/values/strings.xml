@@ -1,3 +1,4 @@
 <resources>
     <string name="battery_widget_description">Заряд, статус и температура аккумулятора</string>
+    <string name="battery_wide_widget_description">Монитор АКБ: заряд, ток, напряжение и температура</string>
 </resources>

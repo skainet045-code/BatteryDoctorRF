@@ -13,7 +13,9 @@ data class BatteryAlertSettings(
     val voiceAlertsEnabled: Boolean = false,
     val dualCellEnabled: Boolean = false,
     val currentUnit: CurrentUnit = CurrentUnit.AUTO,
-    val invertCurrentSign: Boolean = false
+    val invertCurrentSign: Boolean = false,
+    val manufacturerProfile: BatteryManufacturerProfile = BatteryManufacturerProfile.AUTO_DETECT,
+    val alarmScreenEnabled: Boolean = false
 ) {
     fun save(context: Context) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
@@ -28,6 +30,8 @@ data class BatteryAlertSettings(
             .putBoolean(KEY_DUAL_CELL, dualCellEnabled)
             .putString(KEY_CURRENT_UNIT, currentUnit.name)
             .putBoolean(KEY_INVERT_CURRENT_SIGN, invertCurrentSign)
+            .putString(KEY_MANUFACTURER_PROFILE, manufacturerProfile.name)
+            .putBoolean(KEY_ALARM_SCREEN, alarmScreenEnabled)
             .apply()
     }
 
@@ -44,6 +48,8 @@ data class BatteryAlertSettings(
         private const val KEY_DUAL_CELL = "battery_dual_cell_enabled"
         private const val KEY_CURRENT_UNIT = "battery_current_unit"
         private const val KEY_INVERT_CURRENT_SIGN = "battery_current_sign_inverted"
+        private const val KEY_MANUFACTURER_PROFILE = "battery_manufacturer_profile"
+        private const val KEY_ALARM_SCREEN = "battery_alarm_screen_enabled"
         private const val KEY_MONITORING = "monitoring_enabled"
         private const val KEY_DESIGN_CAPACITY = "design_capacity_mah"
 
@@ -62,7 +68,14 @@ data class BatteryAlertSettings(
                 currentUnit = runCatching {
                     CurrentUnit.valueOf(prefs.getString(KEY_CURRENT_UNIT, CurrentUnit.AUTO.name) ?: CurrentUnit.AUTO.name)
                 }.getOrDefault(CurrentUnit.AUTO),
-                invertCurrentSign = prefs.getBoolean(KEY_INVERT_CURRENT_SIGN, false)
+                invertCurrentSign = prefs.getBoolean(KEY_INVERT_CURRENT_SIGN, false),
+                manufacturerProfile = runCatching {
+                    BatteryManufacturerProfile.valueOf(
+                        prefs.getString(KEY_MANUFACTURER_PROFILE, BatteryManufacturerProfile.AUTO_DETECT.name)
+                            ?: BatteryManufacturerProfile.AUTO_DETECT.name
+                    )
+                }.getOrDefault(BatteryManufacturerProfile.AUTO_DETECT),
+                alarmScreenEnabled = prefs.getBoolean(KEY_ALARM_SCREEN, false)
             )
         }
 

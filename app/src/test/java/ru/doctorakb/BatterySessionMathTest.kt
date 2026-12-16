@@ -11,9 +11,9 @@ class BatterySessionMathTest {
             3_000.0,
             BatterySessionMath.estimateCapacityMah(
                 startChargeCounterMicroAh = 1_000_000L,
-                endChargeCounterMicroAh = 1_300_000L,
+                endChargeCounterMicroAh = 1_600_000L,
                 startPercent = 50,
-                endPercent = 60
+                endPercent = 70
             )!!,
             0.001
         )
@@ -22,8 +22,13 @@ class BatterySessionMathTest {
     @Test
     fun refusesSmallSocChanges() {
         assertNull(
-            BatterySessionMath.estimateCapacityMah(1_000_000L, 1_030_000L, 50, 53)
+            BatterySessionMath.estimateCapacityMah(1_000_000L, 1_190_000L, 50, 69)
         )
+    }
+
+    @Test
+    fun estimatesCapacityFromTwentySixPointLongSession() {
+        assertEquals(3_876.9230769, BatterySessionMath.estimateCapacityMah(2_792_000L, 3_800_000L, 69, 95)!!, 0.001)
     }
 
     @Test

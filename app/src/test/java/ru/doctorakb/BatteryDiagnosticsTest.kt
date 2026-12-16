@@ -19,9 +19,23 @@ class BatteryDiagnosticsTest {
     }
 
     @Test
+    fun autoUsesFifteenThousandBoundaryForMilliampVsMicroamp() {
+        assertEquals(15_000.0, BatteryTelemetryManager.toMilliAmps(15_000L, CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(15_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(15_000L, true, unit = CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(15.001, BatteryDiagnostics.normalizeCurrentMilliAmps(15_001L, true, unit = CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(-1_362.0, BatteryDiagnostics.normalizeCurrentMilliAmps(-1_362L, false)!!, 0.001)
+    }
+
+    @Test
+    fun samsungCurrentAndVoltageProduceElevenWatts() {
+        val currentMa = BatteryDiagnostics.normalizeCurrentMilliAmps(2_636L, true)!!
+        assertEquals(11.218344, BatteryDiagnostics.powerWatts(currentMa, 4_256)!!, 0.001)
+    }
+
+    @Test
     fun manualPolarityInversionIsAppliedAfterNormalization() {
         assertEquals(-1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, true, true)!!, 0.001)
-        assertEquals(1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, false, true)!!, 0.001)
+        assertEquals(1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(-1_000_000L, false, true)!!, 0.001)
     }
 
     @Test
@@ -49,6 +63,21 @@ class BatteryDiagnosticsTest {
         assertEquals(7.8, BatteryDiagnostics.powerWatts(2_000.0, 3_900)!!, 0.001)
         assertNull(BatteryDiagnostics.powerWatts(null, 3_900))
         assertNull(BatteryDiagnostics.powerWatts(2_000.0, 0))
+    }
+
+    @Test
+    fun zeroOrNearZeroCurrentDoesNotPretendToMeasureZeroWatts() {
+        assertNull(BatteryDiagnostics.powerWatts(0.0, 4_200))
+        assertNull(BatteryDiagnostics.powerWatts(0.5, 4_200))
+        assertEquals(0.0042, BatteryDiagnostics.powerWatts(1.0, 4_200)!!, 0.0001)
+    }
+
+    @Test
+    fun signedPowerUsesCurrentDirectionAndRejectsZeroSensorValue() {
+        assertEquals(11.218344, BatteryDiagnostics.signedPowerWatts(2_636.0, 4_256)!!, 0.001)
+        assertEquals(-1.391385, BatteryDiagnostics.signedPowerWatts(-327.0, 4_255)!!, 0.001)
+        assertNull(BatteryDiagnostics.signedPowerWatts(0.0, 4_255))
+        assertNull(BatteryDiagnostics.signedPowerWatts(null, 4_255))
     }
 
     @Test

@@ -5,10 +5,10 @@ import kotlin.math.roundToInt
 /**
  * Conservative capacity estimation from Android's remaining charge counter.
  * A session is useful only when the battery percentage changes by at least
- * five points and the charge counter moves in the expected direction.
+ * twenty points and the charge counter moves in the expected direction.
  */
 object BatterySessionMath {
-    private const val MIN_SOC_DELTA_PERCENT = 5
+    private const val MIN_SOC_DELTA_PERCENT = 20
 
     fun estimateCapacityMah(
         startChargeCounterMicroAh: Long?,

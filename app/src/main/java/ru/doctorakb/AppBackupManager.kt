@@ -58,7 +58,7 @@ class AppBackupManager(private val context: Context) {
 
     private fun applyBackup(raw: String) {
         validateBackup(raw)
-        val root = JSONObject(raw)
+        val root = BatteryTelemetryManager.migrateBackup(JSONObject(raw))
         val database = root.getJSONObject("database")
         val samples = database.getJSONArray("batterySamples")
         val sessions = database.getJSONArray("chargeSessions")
@@ -217,6 +217,12 @@ class AppBackupManager(private val context: Context) {
                 }
             }
         }
+        if (settings.has("battery_manufacturer_profile")) {
+            val value = settings.get("battery_manufacturer_profile")
+            require(value is String && runCatching {
+                BatteryManufacturerProfile.valueOf(value)
+            }.isSuccess) { "Недопустимый профиль производителя батареи." }
+        }
         if (settings.has("design_capacity_mah")) {
             val value = settings.get("design_capacity_mah")
             require(value is Number && value.toDouble() % 1.0 == 0.0) {
@@ -226,10 +232,21 @@ class AppBackupManager(private val context: Context) {
                 "Проектная ёмкость должна быть от 500 до 20 000 мА·ч."
             }
         }
+        if (settings.has("battery_current_unit")) {
+            require(settings.get("battery_current_unit") is String &&
+                BatteryTelemetryManager.isSupportedCurrentUnitName(settings.getString("battery_current_unit"))) {
+                "Недопустимая единица измерения тока батареи."
+            }
+        }
+        listOf("battery_current_sign_inverted", "battery_current_migration_v2").forEach { key ->
+            if (settings.has(key)) require(settings.get(key) is Boolean) {
+                "Недопустимый тип настройки $key."
+            }
+        }
         val booleanKeys = listOf(
             "alert_low_enabled", "alert_high_enabled", "alert_temp_enabled",
             "alert_full_enabled", "voice_alerts_enabled", "battery_dual_cell_enabled",
-            "monitoring_enabled"
+            "monitoring_enabled", "battery_alarm_screen_enabled"
         )
         booleanKeys.forEach { key ->
             if (settings.has(key)) require(settings.get(key) is Boolean) {

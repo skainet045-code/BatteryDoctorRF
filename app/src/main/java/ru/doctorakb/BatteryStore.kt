@@ -43,6 +43,8 @@ data class ChargeSession(
 class BatteryStore(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE_NAME, null, DATABASE_VERSION) {
 
+    private val appContext = context.applicationContext
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -110,7 +112,7 @@ class BatteryStore(context: Context) :
                         putNullableLong("start_counter_uah", reading.chargeCounterMicroAh)
                         putNullableLong("last_counter_uah", reading.chargeCounterMicroAh)
                         putNullableFloat("max_temperature_c", reading.temperatureC)
-                        putNullableLong("peak_power_mw", reading.powerMilliWatts)
+                        putNullableLong("peak_power_mw", reading.chargingPowerMilliWatts)
                     })
                 } else {
                     val values = ContentValues().apply {
@@ -118,7 +120,7 @@ class BatteryStore(context: Context) :
                         reading.chargeCounterMicroAh?.let { put("last_counter_uah", it) }
                         val maxTemp = listOfNotNull(active.maxTemperatureC, reading.temperatureC).maxOrNull()
                         maxTemp?.let { put("max_temperature_c", it.toDouble()) }
-                        val peakPower = listOfNotNull(active.peakPowerMilliWatts, reading.powerMilliWatts).maxOrNull()
+                        val peakPower = listOfNotNull(active.peakPowerMilliWatts, reading.chargingPowerMilliWatts).maxOrNull()
                         peakPower?.let { put("peak_power_mw", it) }
                     }
                     db.update("charge_sessions", values, "id = ?", arrayOf(active.id.toString()))
@@ -130,8 +132,6 @@ class BatteryStore(context: Context) :
                     putNullableLong("end_counter_uah", reading.chargeCounterMicroAh ?: active.lastCounterMicroAh)
                     val maxTemp = listOfNotNull(active.maxTemperatureC, reading.temperatureC).maxOrNull()
                     maxTemp?.let { put("max_temperature_c", it.toDouble()) }
-                    val peakPower = listOfNotNull(active.peakPowerMilliWatts, reading.powerMilliWatts).maxOrNull()
-                    peakPower?.let { put("peak_power_mw", it) }
                 }
                 db.update("charge_sessions", values, "id = ?", arrayOf(active.id.toString()))
             }
@@ -168,23 +168,54 @@ class BatteryStore(context: Context) :
         }
     }
 
+    /** Returns only saved sensor samples from the requested time window, oldest first. */
+    fun recentReadingsSince(timestamp: Long, limit: Int = 900): List<BatteryReading> {
+        val safeLimit = limit.coerceIn(1, 1_800)
+        return readableDatabase.rawQuery(
+            """
+            SELECT recorded_at, percent, temperature_c, voltage_mv, current_ua,
+                   charge_counter_uah, plugged, plug_type, battery_health, technology, status
+            FROM battery_samples
+            WHERE recorded_at >= ?
+            ORDER BY recorded_at DESC
+            LIMIT $safeLimit
+            """.trimIndent(),
+            arrayOf(timestamp.toString())
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(cursor.toBatteryReading())
+            }.asReversed()
+        }
+    }
+
+    /** Returns samples belonging to the currently open charge session; no synthetic points. */
+    fun currentSessionReadings(limit: Int = 1_800): List<BatteryReading> {
+        val start = readableDatabase.rawQuery(
+            "SELECT started_at FROM charge_sessions WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1",
+            null
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null } ?: return emptyList()
+        return recentReadingsSince(start, limit)
+    }
+
     fun totalUsedCycles(): Double = recentSessions(500).sumOf { it.usedCycles }
 
     fun totalWeightedWear(): Double = recentSessions(500).sumOf { it.weightedWear }
 
-    /**
-     * Returns an estimate only after at least three completed, usable sessions.
-     * This intentionally avoids presenting a single noisy charge as battery health.
-     */
-    fun estimatedCapacityMah(): Double? {
-        val estimates = recentSessions(200)
-            .mapNotNull { it.estimatedCapacityMah }
-            .filter { it.isFinite() && it > 0.0 }
-            .sorted()
-        if (estimates.size < MIN_CAPACITY_SESSIONS) return null
-
-        val trimmed = if (estimates.size >= 5) estimates.drop(1).dropLast(1) else estimates
-        return trimmed.average()
+    /** Uses one long, counter-backed session provisionally; three qualified sessions improve confidence. */
+    fun estimatedCapacityMah(currentReading: BatteryReading? = null): BatteryHealthEstimate? {
+        val sessionSamples = recentSessions(200).map { session ->
+            BatteryChargeSessionSample(
+                startPercent = session.startPercent,
+                endPercent = session.endPercent,
+                startCounterMicroAh = session.startChargeCounterMicroAh,
+                endCounterMicroAh = session.endChargeCounterMicroAh
+            )
+        }
+        return BatteryHealthCalculator.estimate(
+            sessions = sessionSamples,
+            currentChargeCounterMicroAh = currentReading?.chargeCounterMicroAh,
+            currentPercent = currentReading?.percent
+        )
     }
 
     private fun findOpenSession(db: SQLiteDatabase): OpenSession? =
@@ -234,19 +265,25 @@ class BatteryStore(context: Context) :
         if (value == null) putNull(key) else put(key, value)
     }
 
-    private fun Cursor.toBatteryReading() = BatteryReading(
-        recordedAt = getLong(0),
-        percent = intOrNull(1),
-        temperatureC = floatOrNull(2),
-        voltageMilliVolts = intOrNull(3),
-        currentMicroAmps = longOrNull(4),
-        chargeCounterMicroAh = longOrNull(5),
-        plugged = getInt(6) == 1,
-        plugType = getInt(7),
-        batteryHealth = getInt(8),
-        technology = if (isNull(9)) null else getString(9),
-        status = getInt(10)
-    )
+    private fun Cursor.toBatteryReading(): BatteryReading {
+        val settings = BatteryAlertSettings.load(appContext)
+        return BatteryReading(
+            recordedAt = getLong(0),
+            percent = intOrNull(1),
+            temperatureC = floatOrNull(2),
+            voltageMilliVolts = intOrNull(3),
+            currentMicroAmps = longOrNull(4),
+            chargeCounterMicroAh = longOrNull(5),
+            plugged = getInt(6) == 1,
+            plugType = getInt(7),
+            batteryHealth = getInt(8),
+            technology = if (isNull(9)) null else getString(9),
+            status = getInt(10),
+            currentUnit = settings.currentUnit,
+            invertCurrentSign = settings.invertCurrentSign,
+            manufacturerProfile = settings.manufacturerProfile
+        )
+    }
 
     private fun Cursor.toChargeSession() = ChargeSession(
         id = getLong(0),

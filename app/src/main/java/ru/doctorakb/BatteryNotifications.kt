@@ -6,12 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.provider.Settings
 import android.os.BatteryManager
 import android.os.Build
 
 object BatteryNotifications {
     const val MONITOR_CHANNEL_ID = "battery_monitoring"
     private const val ALERT_CHANNEL_ID = "battery_alerts"
+    private const val ALARM_CHANNEL_ID = "battery_alarm_sound"
     const val MONITOR_NOTIFICATION_ID = 41
     private const val ALERT_LOW_ID = 101
     private const val ALERT_HIGH_ID = 102
@@ -32,34 +35,114 @@ object BatteryNotifications {
             description = "Оповещения о заряде, температуре и завершении зарядки"
             enableVibration(true)
         })
+        manager.createNotificationChannel(NotificationChannel(
+            ALARM_CHANNEL_ID, "Звуковая тревога аккумулятора", NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Звуковой сигнал при перегреве или достижении предела заряда"
+            enableVibration(true)
+            setSound(
+                Settings.System.DEFAULT_ALARM_ALERT_URI,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+        })
     }
 
     fun buildOngoing(context: Context, reading: BatteryReading? = null): Notification {
         val openIntent = PendingIntent.getActivity(
             context, 501, Intent(context, MainActivity::class.java), pendingIntentFlags()
         )
+        val resetIntent = PendingIntent.getService(
+            context, 503,
+            Intent(context, BatteryMonitorService::class.java).setAction(BatteryMonitorService.ACTION_RESET_EXTREMA),
+            pendingIntentFlags()
+        )
         val stopIntent = PendingIntent.getService(
             context, 502,
             Intent(context, BatteryMonitorService::class.java).setAction(BatteryMonitorService.ACTION_STOP),
             pendingIntentFlags()
         )
-        val status = when {
-            reading?.percent == null -> "Сбор данных"
-            reading.charging -> "Зарядка · ${reading.percent}%"
-            else -> "Разряд · ${reading.percent}%"
+        val storedData = runCatching {
+            BatteryStore(context).use { store ->
+                store.recentReadingsSince(System.currentTimeMillis() - 15L * 60L * 1_000L) to
+                    store.estimatedCapacityMah(reading)?.capacityMah
+            }
+        }.getOrDefault(emptyList<BatteryReading>() to null)
+        val history = storedData.first
+        val samples = (history + listOfNotNull(reading)).distinctBy { it.recordedAt }
+        val chargingAverage = samples.asSequence()
+            .filter { it.status == BatteryManager.BATTERY_STATUS_CHARGING }
+            .mapNotNull { it.positiveChargingCurrentMilliAmps?.takeIf { value -> value > 50.0 } }
+            .toList().takeIf { it.isNotEmpty() }?.average()
+        val dischargeAverage = samples.asSequence()
+            .filter { it.status == BatteryManager.BATTERY_STATUS_DISCHARGING }
+            .mapNotNull { it.normalizedCurrentMilliAmps?.takeIf { value -> value < -50.0 } }
+            .toList().takeIf { it.isNotEmpty() }?.average()
+        val designCapacity = storedData.second
+            ?: BatteryAlertSettings.designCapacityMah(context)?.toDouble()
+        val eta = reading?.takeIf { it.charging }?.let {
+            BatteryHealthAndHistoryLogic.minutesToTarget(it.percent, 100, designCapacity, chargingAverage)
         }
+        val runtime = reading?.takeIf {
+            it.status == BatteryManager.BATTERY_STATUS_DISCHARGING
+        }?.let {
+            BatteryHealthAndHistoryLogic.minutesRemaining(it.chargeCounterMicroAh, dischargeAverage)
+        }
+        val percent = reading?.percent?.let { "$it%" } ?: "Заряд —"
+        val watts = reading?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
+            String.format(java.util.Locale.getDefault(), "%+.1f Вт", it)
+        }
+        val kind = reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it) }
+        val state = when {
+            reading == null -> "Мониторинг"
+            reading.status == BatteryManager.BATTERY_STATUS_DISCHARGING -> "Разряд"
+            reading.charging && kind == ChargerKind.FAST -> "Быстрая зарядка"
+            reading.charging && kind == ChargerKind.WIRELESS -> "Qi"
+            reading.charging && kind == ChargerKind.SLOW_USB -> "Медленная USB"
+            reading.charging -> "Зарядка AC"
+            else -> "Ожидание"
+        }
+        val title = buildString {
+            append(percent).append(" • ").append(state)
+            watts?.let { append(" (").append(it).append(')') }
+        }
+        val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
+            ?.let { String.format(java.util.Locale.getDefault(), "%+.0f мА", it) } ?: "нет данных"
+        val voltage = reading?.voltageMilliVolts?.takeIf { it > 0 }
+            ?.let { String.format(java.util.Locale.getDefault(), "%.2f В", it / 1_000.0) } ?: "нет данных"
+        val temperature = reading?.temperatureC?.takeIf { it.isFinite() }
+            ?.let { String.format(java.util.Locale.getDefault(), "%.1f °C", it) } ?: "нет данных"
+        val estimateText = when {
+            eta != null -> "До 100%: ~${formatMinutes(eta)}"
+            runtime != null -> "Осталось: ~${formatMinutes(runtime)}"
+            reading?.charging == true -> "До 100%: нет данных"
+            else -> "Осталось: нет данных"
+        }
+        val body = "Ток: $current | Напр.: $voltage | Темп.: $temperature | $estimateText"
         return Notification.Builder(context, MONITOR_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
-            .setContentTitle("Доктор АКБ")
-            .setContentText("Мониторинг активен · $status")
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(openIntent)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_menu_revert, "Сброс Мин/Макс", resetIntent
+            ).build())
+            .addAction(Notification.Action.Builder(
                 android.R.drawable.ic_media_pause, "Остановить", stopIntent
             ).build())
             .build()
+    }
+
+    private fun formatMinutes(minutes: Long): String {
+        val hours = minutes / 60
+        val rest = minutes % 60
+        return if (hours > 0) "$hours ч $rest мин" else "$rest мин"
     }
 
     fun evaluate(context: Context, reading: BatteryReading, settings: BatteryAlertSettings): List<String> {
@@ -82,7 +165,11 @@ object BatteryNotifications {
                 reset = !settings.highChargeEnabled || !reading.plugged || percent <= settings.highChargePercent - 2
             )
             if (high) {
-                postAlert(manager, context, ALERT_HIGH_ID, "Достигнут предел зарядки", "Уровень заряда достиг $percent%.")
+                postAlert(
+                    manager, context, ALERT_HIGH_ID,
+                    "Достигнут предел зарядки", "Уровень заряда достиг $percent%.",
+                    fullScreen = settings.alarmScreenEnabled
+                )
                 spokenMessages += "Достигнут установленный предел зарядки: $percent процентов."
             }
         } else {
@@ -101,7 +188,8 @@ object BatteryNotifications {
                 postAlert(
                     manager, context, ALERT_TEMPERATURE_ID,
                     "Повышенная температура АКБ",
-                    "Температура батареи достигла ${temperature.toInt()} °C."
+                    "Температура батареи достигла ${temperature.toInt()} °C.",
+                    fullScreen = settings.alarmScreenEnabled
                 )
                 spokenMessages += "Внимание. Высокая температура аккумулятора: ${temperature.toInt()} градусов."
             }
@@ -146,20 +234,30 @@ object BatteryNotifications {
         context: Context,
         id: Int,
         title: String,
-        message: String
+        message: String,
+        fullScreen: Boolean = false
     ) {
-        val openIntent = PendingIntent.getActivity(
-            context, 501 + id, Intent(context, MainActivity::class.java), pendingIntentFlags()
+        val alarmIntent = PendingIntent.getActivity(
+            context, 701 + id,
+            Intent(context, AlarmAlertActivity::class.java)
+                .putExtra(AlarmAlertActivity.EXTRA_TITLE, title)
+                .putExtra(AlarmAlertActivity.EXTRA_MESSAGE, message)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            pendingIntentFlags()
         )
-        val notification = Notification.Builder(context, ALERT_CHANNEL_ID)
+        val builder = Notification.Builder(context, if (fullScreen) ALARM_CHANNEL_ID else ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)
             .setContentText(message)
-            .setContentIntent(openIntent)
+            .setContentIntent(alarmIntent)
             .setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .build()
-        manager.notify(id, notification)
+            .setCategory(Notification.CATEGORY_ALARM)
+        val fullScreenAllowed = fullScreen && (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
+            )
+        if (fullScreenAllowed) builder.setFullScreenIntent(alarmIntent, true)
+        manager.notify(id, builder.build())
     }
 
     private fun pendingIntentFlags(): Int =

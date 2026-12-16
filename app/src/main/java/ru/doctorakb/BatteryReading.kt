@@ -17,7 +17,11 @@ data class BatteryReading(
     val status: Int,
     val smoothedCurrentMilliAmps: Double? = null,
     val currentUnit: CurrentUnit = CurrentUnit.AUTO,
-    val invertCurrentSign: Boolean = false
+    val invertCurrentSign: Boolean = false,
+    val manufacturerProfile: BatteryManufacturerProfile = BatteryManufacturerProfile.AUTO_DETECT,
+    val hardwareCycleCount: Int? = null,
+    val hardwareFullCapacityMah: Int? = null,
+    val hardwareDesignCapacityMah: Int? = null
 ) {
     val charging: Boolean
         get() = status == BatteryManager.BATTERY_STATUS_CHARGING ||
@@ -27,12 +31,25 @@ data class BatteryReading(
         get() = powerWatts?.let { (it * 1_000.0).toLong() }
 
     val normalizedCurrentMilliAmps: Double?
-        get() = smoothedCurrentMilliAmps ?: BatteryDiagnostics.normalizeCurrentMilliAmps(
-            currentMicroAmps, charging, invertCurrentSign, currentUnit
+        get() = smoothedCurrentMilliAmps ?: BatteryTelemetryManager.normalizeCurrentMilliAmps(
+            currentMicroAmps, charging, invertCurrentSign, currentUnit, status
+        )
+
+    val positiveChargingCurrentMilliAmps: Double?
+        get() = BatteryTelemetryManager.positiveChargingCurrentMilliAmps(
+            currentMicroAmps, status, currentUnit, invertCurrentSign
+        )
+
+    val chargingPowerMilliWatts: Long?
+        get() = BatteryTelemetryManager.chargingPowerMilliWatts(
+            currentMicroAmps, status, currentUnit, voltageMilliVolts, invertCurrentSign
         )
 
     val powerWatts: Double?
         get() = BatteryDiagnostics.powerWatts(normalizedCurrentMilliAmps, voltageMilliVolts)
+
+    val signedPowerWatts: Double?
+        get() = BatteryDiagnostics.signedPowerWatts(normalizedCurrentMilliAmps, voltageMilliVolts)
 
     val chargerTypeLabel: String
         get() = when (plugType) {
@@ -59,7 +76,9 @@ data class BatteryReading(
             intent: Intent,
             recordedAt: Long = System.currentTimeMillis(),
             currentUnit: CurrentUnit = CurrentUnit.AUTO,
-            invertCurrentSign: Boolean = false
+            invertCurrentSign: Boolean = false,
+            manufacturerProfile: BatteryManufacturerProfile = BatteryManufacturerProfile.AUTO_DETECT,
+            kernelSnapshot: KernelBatterySnapshot? = null
         ): BatteryReading {
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
@@ -75,7 +94,13 @@ data class BatteryReading(
                 batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
                     .takeIf { it != Int.MIN_VALUE }?.toLong()
             }
-            val current = currentNow ?: currentAverage ?: Long.MIN_VALUE
+            // CURRENT_AVERAGE is the fallback when CURRENT_NOW is stale or near zero.
+            val sysfsCurrent = kernelSnapshot?.let {
+                BatteryTelemetryReader.selectCurrentProperty(it.currentNowRaw, it.currentAverageRaw)
+            }
+            val current = sysfsCurrent
+                ?: BatteryTelemetryReader.selectCurrentProperty(currentNow, currentAverage)
+                ?: Long.MIN_VALUE
             val chargeCounterLong = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
             val chargeCounter = if (chargeCounterLong != Long.MIN_VALUE) chargeCounterLong else batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).toLong()
             val plugType = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
@@ -87,8 +112,9 @@ data class BatteryReading(
                 } else {
                     null
                 },
-                temperatureC = if (tempTenthsC >= 0) tempTenthsC / 10f else null,
-                voltageMilliVolts = voltage.takeIf { it > 0 },
+                temperatureC = kernelSnapshot?.temperatureC
+                    ?: if (tempTenthsC >= 0) tempTenthsC / 10f else null,
+                voltageMilliVolts = kernelSnapshot?.voltageMilliVolts ?: voltage.takeIf { it > 0 },
                 currentMicroAmps = current.takeIf { it != Long.MIN_VALUE && it != Int.MIN_VALUE.toLong() },
                 chargeCounterMicroAh = chargeCounter.takeIf { it != Long.MIN_VALUE && it != Int.MIN_VALUE.toLong() && it > 0L },
                 plugged = plugType != 0,
@@ -97,7 +123,12 @@ data class BatteryReading(
                 technology = intent.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY),
                 status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN),
                 currentUnit = currentUnit,
-                invertCurrentSign = invertCurrentSign
+                invertCurrentSign = invertCurrentSign,
+                manufacturerProfile = manufacturerProfile,
+                hardwareCycleCount = kernelSnapshot?.cycleCount
+                    ?: intent.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1).takeIf { it >= 0 },
+                hardwareFullCapacityMah = kernelSnapshot?.fullCapacityMah,
+                hardwareDesignCapacityMah = kernelSnapshot?.designCapacityMah
             ).let(BatteryTelemetryReader::smooth)
         }
     }

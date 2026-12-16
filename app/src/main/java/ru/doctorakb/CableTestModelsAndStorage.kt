@@ -89,9 +89,9 @@ class CableTestRepository(context: Context) {
 /** Strictly validates the cable-test JSON before a backup can replace local data. */
 internal object CableTestBackupValidator {
     private val requiredKeys = setOf(
-        "id", "name", "averageCurrentMa", "stabilityPercent", "sampleCount", "recordedAt"
+        "name", "averageCurrentMa", "stabilityPercent", "sampleCount", "recordedAt"
     )
-    private val optionalKeys = setOf("averagePowerWatts", "batteryPercent", "temperatureC")
+    private val optionalKeys = setOf("id", "averagePowerWatts", "batteryPercent", "temperatureC")
 
     fun validate(raw: String) {
         require(raw.length <= 1_000_000) { "История тестов кабеля слишком велика." }
@@ -106,8 +106,9 @@ internal object CableTestBackupValidator {
                 "В записи теста кабеля отсутствуют обязательные или найдены неизвестные поля."
             }
 
-            val id = item.get("id") as? String
+            val id = if (item.has("id")) item.get("id") as? String
                 ?: throw IllegalArgumentException("Неверный идентификатор теста кабеля.")
+            else "legacy-$index"
             val name = item.get("name") as? String
                 ?: throw IllegalArgumentException("Неверное имя теста кабеля.")
             require(id.isNotBlank() && id.length <= 128 && ids.add(id)) {

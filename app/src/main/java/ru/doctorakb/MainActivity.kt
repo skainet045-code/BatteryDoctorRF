@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.app.PictureInPictureParams
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
@@ -357,6 +358,16 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             )
                         },
+                        batteryOptimizationIgnored = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                            context.getSystemService(PowerManager::class.java)
+                                ?.isIgnoringBatteryOptimizations(context.packageName) == true,
+                        onOpenBatteryOptimization = {
+                            val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                                .setData(Uri.parse("package:" + context.packageName))
+                            runCatching { context.startActivity(request) }.onFailure {
+                                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            }
+                        },
                         onStart = { requestMonitoringStart() },
                         onStop = { stopMonitoring() },
                         onSettingsChange = { saveSettings(it) },
@@ -459,6 +470,8 @@ private fun ControlScreen(
     notificationPermissionGranted: Boolean,
     notificationSettingsRequired: Boolean,
     onOpenNotificationSettings: () -> Unit,
+    batteryOptimizationIgnored: Boolean,
+    onOpenBatteryOptimization: () -> Unit,
     onStart: () -> Unit,
     onStop: () -> Unit,
     onSettingsChange: (BatteryAlertSettings) -> Unit,
@@ -503,14 +516,26 @@ private fun ControlScreen(
         Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.AUTO)) }, enabled = settings.currentUnit != CurrentUnit.AUTO) { Text("Авто") }
         Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MILLIAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MILLIAMPS) { Text("мА") }
         Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MICROAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MICROAMPS) { Text("мкА") }
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.DIVIDE_BY_TEN)) }, enabled = settings.currentUnit != CurrentUnit.DIVIDE_BY_TEN) { Text("÷10") }
     }
+    ManufacturerProfileSelector(
+        selectedProfile = settings.manufacturerProfile,
+        onProfileSelected = { onSettingsChange(settings.copy(manufacturerProfile = it)) }
+    )
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))
+    }
+    AlertSwitch("Экран тревоги со звуком", settings.alarmScreenEnabled) {
+        onSettingsChange(settings.copy(alarmScreenEnabled = it))
     }
     Text(
         "Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
+    )
+    BatteryOptimizationCard(
+        ignoringOptimizations = batteryOptimizationIgnored,
+        onOpenSettings = onOpenBatteryOptimization
     )
     Text("Пороги оповещений", style = MaterialTheme.typography.titleLarge)
     AlertSwitch("Низкий уровень заряда", settings.lowBatteryEnabled) {

@@ -1,7 +1,9 @@
 package ru.doctorakb
 
 import android.os.BatteryManager
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -10,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -19,7 +23,9 @@ private fun CableTestPanel(
     onDelete: (String) -> Unit,
     usbTesterRecords: List<UsbTesterRecord>,
     onSaveUsbTester: (UsbTesterRecord) -> Unit,
-    onDeleteUsbTester: (String) -> Unit
+    onDeleteUsbTester: (String) -> Unit,
+    showCableTests: Boolean = true,
+    showUsbTester: Boolean = true
 ) {
     val context = LocalContext.current
     var adapterName by remember { mutableStateOf("") }
@@ -62,6 +68,7 @@ private fun CableTestPanel(
         }
     }
 
+    if (showCableTests) {
     Text("Тест кабеля и зарядного устройства", style = MaterialTheme.typography.titleLarge)
     Text(
         "Измерение длится 30 секунд. Сравнивайте результаты на одном телефоне при одинаковом уровне заряда и температуре.",
@@ -91,7 +98,9 @@ private fun CableTestPanel(
         Button(
             onClick = {
                 val record = CableTestMath.createRecord(
-                    name = testName,
+                    name = testName.trim().ifBlank {
+                        "Замер от " + SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date())
+                    },
                     averageCurrentMa = result.averageCurrentMa,
                     stabilityPercent = result.stabilityPercent,
                     sampleCount = result.sampleCount,
@@ -117,6 +126,9 @@ private fun CableTestPanel(
         )
     }
     Spacer(Modifier.height(12.dp))
+    }
+
+    if (showUsbTester) {
     if (usbTesterRecords.isNotEmpty()) {
         Text("Измерения USB-тестера", style = MaterialTheme.typography.titleMedium)
         usbTesterRecords.forEach { record ->
@@ -173,6 +185,15 @@ private fun CableTestPanel(
                             "Расчётные потери мощности: %.2f Вт",
                             loss
                         ))
+                    }
+                    BatteryHealthAndHistoryLogic.assessUsbCable(usbTesterRecords)?.let { assessment ->
+                        Text(String.format(
+                            Locale.getDefault(),
+                            "Потери на кабеле: %.2f Вт · %.1f%%",
+                            assessment.powerLossW,
+                            assessment.powerLossPercent
+                        ))
+                        Text(assessment.verdict, fontWeight = FontWeight.SemiBold)
                     }
                     Text("Сопротивление и потери рассчитаны по разнице напряжения и среднему току; это оценка всего участка вместе с контактами, а не лабораторное измерение кабеля. Пара подобрана для одного адаптера и кабеля, при близком токе (разница не более 5% или 0,05 А) и интервале до 30 минут. Режим USB-PD и нагрузка должны оставаться одинаковыми.")
                 }
@@ -236,6 +257,8 @@ private fun CableTestPanel(
         }) { Text("Сохранить показания USB") }
         usbInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
+    }
+
     if (records.isNotEmpty()) {
         Text("Сравнение сохранённых результатов", style = MaterialTheme.typography.titleMedium)
         records.forEachIndexed { index, record ->
@@ -255,6 +278,13 @@ private fun CableTestPanel(
 }
 
 
+private enum class HistoryFilter(val label: String) {
+    ALL("Все"),
+    CHARGE_SESSIONS("Сессии"),
+    CABLE_TESTS("Кабель"),
+    USB_TESTER("USB-тестер")
+}
+
 @Composable
 internal fun HistoryScreen(
     sessions: List<ChargeSession>,
@@ -266,8 +296,20 @@ internal fun HistoryScreen(
     onSaveUsbTester: (UsbTesterRecord) -> Unit,
     onDeleteUsbTester: (String) -> Unit
 ) {
-    Text("История зарядок", style = MaterialTheme.typography.headlineSmall)
-    InfoCard("Сохранено сессий", sessions.size.toString())
+    var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
+    Text("История", style = MaterialTheme.typography.headlineSmall)
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        HistoryFilter.entries.forEach { filter ->
+            FilterChip(
+                selected = selectedFilter == filter,
+                onClick = { selectedFilter = filter },
+                label = { Text(filter.label) }
+            )
+        }
+    }
     Text("Разряд в покое", style = MaterialTheme.typography.titleLarge)
     InfoCard("Ночных интервалов", idleSessions.size.toString())
     if (idleSessions.isEmpty()) {
@@ -310,6 +352,43 @@ internal fun HistoryScreen(
             }
         }
     }
+    Spacer(Modifier.height(8.dp))
+    if (selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CABLE_TESTS ||
+        selectedFilter == HistoryFilter.USB_TESTER
+    ) {
+        if (selectedFilter != HistoryFilter.USB_TESTER) {
+            Text("Тесты кабеля по телеметрии АКБ", style = MaterialTheme.typography.titleLarge)
+        }
+        CableTestPanel(
+            records = cableRecords,
+            onSave = onSaveCableTest,
+            onDelete = onDeleteCableTest,
+            usbTesterRecords = usbTesterRecords,
+            onSaveUsbTester = onSaveUsbTester,
+            onDeleteUsbTester = onDeleteUsbTester,
+            showCableTests = selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CABLE_TESTS,
+            showUsbTester = selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.USB_TESTER
+        )
+    }
+}
+
+@Composable
+internal fun InfoCard(title: String, value: String) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Text(value, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+    if (selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CHARGE_SESSIONS) {
+        InfoCard("Сохранено сессий", sessions.size.toString())
+    }
+
     Spacer(Modifier.height(8.dp))
     Text("Тесты кабелей и адаптеров", style = MaterialTheme.typography.titleLarge)
     CableTestPanel(

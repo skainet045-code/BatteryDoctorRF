@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 @Composable
 internal fun HealthScreen(
@@ -28,7 +29,7 @@ internal fun HealthScreen(
             Text("Состояние и ресурс АКБ", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold)
             Text(
-                effectiveEstimatedCapacity?.let { "Оценка доступной ёмкости: ${it.toInt()} мА·ч" }
+                effectiveEstimatedCapacity?.let { "Оценка доступной ёмкости: ${it.roundToInt()} мА·ч" }
                     ?: "Оценка доступной ёмкости пока недоступна",
                 style = MaterialTheme.typography.bodyMedium
             )

@@ -113,6 +113,8 @@ object BatteryTelemetryManager {
         val settings = preferences.optJSONObject("doctor_akb_settings") ?: JSONObject().also {
             preferences.put("doctor_akb_settings", it)
         }
+        if (!settings.has("battery_current_unit")) settings.put("battery_current_unit", CurrentUnit.AUTO.name)
+        if (!settings.has("battery_current_sign_inverted")) settings.put("battery_current_sign_inverted", false)
         val oldUnit = settings.optString("battery_current_unit", CurrentUnit.AUTO.name)
         if (oldUnit == CurrentUnit.MICROAMPS.name) {
             settings.put("battery_current_unit", CurrentUnit.AUTO.name)
@@ -193,7 +195,7 @@ object BatteryTelemetryManager {
             db.use {
                 val samples = JSONArray()
                 db.rawQuery(
-                    "SELECT recorded_at, current_ua, voltage_mv, status FROM battery_samples ORDER BY recorded_at ASC LIMIT 20000",
+                    "SELECT recorded_at, current_ua, voltage_mv, status FROM battery_samples ORDER BY recorded_at DESC LIMIT 20000",
                     null
                 ).use { cursor ->
                     while (cursor.moveToNext()) {
@@ -210,10 +212,13 @@ object BatteryTelemetryManager {
                     row != null && !row.isNull("current_ua") && row.optLong("current_ua") != 0L
                 }
                 if (!hasNonZeroCurrent) return@use
+                val earliestSampleAt = (0 until samples.length()).mapNotNull { index ->
+                    samples.optJSONObject(index)?.optLong("recorded_at")?.takeIf { it > 0L }
+                }.minOrNull() ?: return@use
                 val sessions = JSONArray()
                 db.rawQuery(
-                    "SELECT started_at, ended_at, peak_power_mw FROM charge_sessions ORDER BY started_at ASC",
-                    null
+                    "SELECT started_at, ended_at, peak_power_mw FROM charge_sessions WHERE started_at >= ? ORDER BY started_at ASC",
+                    arrayOf(earliestSampleAt.toString())
                 ).use { cursor ->
                     while (cursor.moveToNext()) {
                         sessions.put(JSONObject()
@@ -264,7 +269,9 @@ object BatteryTelemetryManager {
                     if (oldUnit == CurrentUnit.MICROAMPS.name) {
                         val migratedCable = migrated.getJSONObject("preferences").getJSONObject("doctor_akb_cable_tests")
                         val raw = migratedCable.optString("records_json", null)
-                        if (raw != null) cablePrefs.edit().putString("records_json", raw).commit()
+                        if (raw != null) check(cablePrefs.edit().putString("records_json", raw).commit()) {
+                            "Не удалось сохранить миграцию истории тестов кабеля."
+                        }
                     }
                 }
                 check(editor.commit()) { "Не удалось сохранить миграцию единиц тока." }

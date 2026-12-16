@@ -63,6 +63,31 @@ class BatteryTelemetryManagerTest {
             .getJSONObject("doctor_akb_cable_tests").getString("records_json")).getJSONObject(0)
         assertEquals(2600.0, corrected.getDouble("averageCurrentMa"), 0.001)
         assertEquals(11.0, corrected.getDouble("averagePowerWatts"), 0.001)
+
+        val migratedAgain = BatteryTelemetryManager.migrateBackup(migrated)
+        val correctedAgain = JSONArray(migratedAgain.getJSONObject("preferences")
+            .getJSONObject("doctor_akb_cable_tests").getString("records_json")).getJSONObject(0)
+        assertEquals(2600.0, correctedAgain.getDouble("averageCurrentMa"), 0.001)
+        assertEquals(11.0, correctedAgain.getDouble("averagePowerWatts"), 0.001)
+    }
+
+    @Test fun migrationPreservesExplicitMilliampUnitAndManualPolarity() {
+        val root = JSONObject()
+            .put("database", JSONObject().put("batterySamples", JSONArray()
+                .put(sample(1_000L, 80, 3_000_000L, 2_600L, 4_200, 2, 1))))
+            .put("preferences", JSONObject().put("doctor_akb_settings", JSONObject()
+                .put("battery_current_unit", "MILLIAMPS")
+                .put("battery_current_sign_inverted", true)))
+        val migrated = BatteryTelemetryManager.migrateBackup(root)
+        val settings = migrated.getJSONObject("preferences").getJSONObject("doctor_akb_settings")
+        assertEquals("MILLIAMPS", settings.getString("battery_current_unit"))
+        assertTrue(settings.getBoolean("battery_current_sign_inverted"))
+    }
+
+    @Test fun normalizationPreservesSamsungRawPolarityAndHonorsManualInversion() {
+        assertEquals(2636.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(2636L, true)!!, 0.001)
+        assertEquals(-1362.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(-1362L, false)!!, 0.001)
+        assertEquals(-21.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(-21L, false)!!, 0.001)
     }
     private fun sample(time: Long, percent: Int, counter: Long, current: Long,
         voltage: Int, status: Int, plugged: Int) = JSONObject()

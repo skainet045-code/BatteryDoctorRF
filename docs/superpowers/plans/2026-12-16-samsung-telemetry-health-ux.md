@@ -94,3 +94,6 @@
 - [x] Record exact run URL and result in PROJECT_STATUS.md.
 - [ ] Re-run the full workflow after the OEM-sign and OLED no-data refinements; run #118 found one outdated polarity test, now corrected to use negative raw discharge current.
 - [x] Keep PR open until physical Samsung Galaxy A15 4G validation is performed.
+
+- [x] Run full CI after correcting the OEM-polarity test input; run #119 succeeded: https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/49897250643.
+- [ ] Run full CI again after the local-history migration range guard and idempotence/manual-override tests.

@@ -64,9 +64,13 @@ object BatteryNotifications {
             Intent(context, BatteryMonitorService::class.java).setAction(BatteryMonitorService.ACTION_STOP),
             pendingIntentFlags()
         )
-        val history = runCatching {
-            BatteryStore(context).use { it.recentReadingsSince(System.currentTimeMillis() - 15L * 60L * 1_000L) }
-        }.getOrDefault(emptyList())
+        val storedData = runCatching {
+            BatteryStore(context).use { store ->
+                store.recentReadingsSince(System.currentTimeMillis() - 15L * 60L * 1_000L) to
+                    store.estimatedCapacityMah(reading)?.capacityMah
+            }
+        }.getOrDefault(emptyList<BatteryReading>() to null)
+        val history = storedData.first
         val samples = (history + listOfNotNull(reading)).distinctBy { it.recordedAt }
         val chargingAverage = samples.asSequence()
             .filter { it.status == BatteryManager.BATTERY_STATUS_CHARGING }
@@ -76,7 +80,8 @@ object BatteryNotifications {
             .filter { it.status == BatteryManager.BATTERY_STATUS_DISCHARGING }
             .mapNotNull { it.normalizedCurrentMilliAmps?.takeIf { value -> value < -50.0 } }
             .toList().takeIf { it.isNotEmpty() }?.average()
-        val designCapacity = BatteryAlertSettings.designCapacityMah(context)?.toDouble()
+        val designCapacity = storedData.second
+            ?: BatteryAlertSettings.designCapacityMah(context)?.toDouble()
         val eta = reading?.takeIf { it.charging }?.let {
             BatteryHealthAndHistoryLogic.minutesToTarget(it.percent, 100, designCapacity, chargingAverage)
         }

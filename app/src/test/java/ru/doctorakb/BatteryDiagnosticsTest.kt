@@ -19,6 +19,19 @@ class BatteryDiagnosticsTest {
     }
 
     @Test
+    fun autoUsesFifteenThousandBoundaryForMilliampVsMicroamp() {
+        assertEquals(15_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(15_000L, true)!!, 0.001)
+        assertEquals(15.001, BatteryDiagnostics.normalizeCurrentMilliAmps(15_001L, true)!!, 0.001)
+        assertEquals(-1_362.0, BatteryDiagnostics.normalizeCurrentMilliAmps(-1_362L, false)!!, 0.001)
+    }
+
+    @Test
+    fun samsungCurrentAndVoltageProduceElevenWatts() {
+        val currentMa = BatteryDiagnostics.normalizeCurrentMilliAmps(2_636L, true)!!
+        assertEquals(11.218344, BatteryDiagnostics.powerWatts(currentMa, 4_256)!!, 0.001)
+    }
+
+    @Test
     fun manualPolarityInversionIsAppliedAfterNormalization() {
         assertEquals(-1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, true, true)!!, 0.001)
         assertEquals(1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, false, true)!!, 0.001)

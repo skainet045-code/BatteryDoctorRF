@@ -17,6 +17,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -142,6 +143,27 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         )
     }
     var designCapacityError by remember { mutableStateOf(false) }
+    var backupMessage by remember { mutableStateOf<String?>(null) }
+    val backupManager = remember(context) { AppBackupManager(context) }
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) backupMessage = runCatching {
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(backupManager.exportJson()) }
+                ?: error("Не удалось открыть файл для записи.")
+            "Резервная копия сохранена."
+        }.getOrElse { "Ошибка экспорта: " + (it.message ?: "неизвестная ошибка") }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) backupMessage = runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Не удалось прочитать файл.")
+            backupManager.importJson(raw)
+            settings = BatteryAlertSettings.load(context)
+            designCapacityText = BatteryAlertSettings.designCapacityMah(context)?.toString() ?: ""
+            cableRecords = cableRepository.load()
+            idleSessions = IdleDrainTracker(context).load()
+            "Резервная копия восстановлена. Перезапустите мониторинг, если он был активен."
+        }.getOrElse { "Ошибка импорта: " + (it.message ?: "неизвестная ошибка") }
+    }
 
     fun saveSettings(next: BatteryAlertSettings) {
         settings = next
@@ -277,7 +299,10 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         onStop = { stopMonitoring() },
                         onSettingsChange = { saveSettings(it) },
                         cableRecords = cableRecords,
-                        onSaveCableTest = { cableRecords = cableRepository.save(it) }
+                        onSaveCableTest = { cableRecords = cableRepository.save(it) },
+                        onExportBackup = { exportBackupLauncher.launch("doctor-akb-backup.json") },
+                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json")) },
+                        backupMessage = backupMessage
                     )
                     Screen.HISTORY -> HistoryScreen(sessions, idleSessions)
                 }
@@ -458,10 +483,20 @@ private fun ControlScreen(
     onStop: () -> Unit,
     onSettingsChange: (BatteryAlertSettings) -> Unit,
     cableRecords: List<CableTestRecord>,
-    onSaveCableTest: (CableTestRecord) -> Unit
+    onSaveCableTest: (CableTestRecord) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    backupMessage: String?
 ) {
     Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
     CableTestPanel(records = cableRecords, onSave = onSaveCableTest)
+    Text("Резервная копия", style = MaterialTheme.typography.titleLarge)
+    Text("Экспорт и восстановление истории, измерений и настроек в JSON. Импорт заменяет текущие локальные данные.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onExportBackup) { Text("Экспорт JSON") }
+        Button(onClick = onImportBackup) { Text("Импорт JSON") }
+    }
+    backupMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
     InfoCard("Мониторинг", if (monitoring) "Активен" else "Остановлен")
     Button(onClick = if (monitoring) onStop else onStart) {
         Text(if (monitoring) "Остановить мониторинг" else "Запустить мониторинг")

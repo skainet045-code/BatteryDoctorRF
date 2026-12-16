@@ -1,0 +1,187 @@
+package ru.doctorakb
+
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Explicit user-triggered, local-only JSON backup and validated restore. */
+class AppBackupManager(private val context: Context) {
+    fun exportJson(): String {
+        val store = BatteryStore(context)
+        try {
+            return JSONObject().apply {
+                put("format", FORMAT)
+                put("version", VERSION)
+                put("createdAt", System.currentTimeMillis())
+                put("database", JSONObject().apply {
+                    put("batterySamples", exportTable(store.readableDatabase, "battery_samples", SAMPLE_COLUMNS, MAX_SAMPLES))
+                    put("chargeSessions", exportTable(store.readableDatabase, "charge_sessions", SESSION_COLUMNS, MAX_SESSIONS))
+                })
+                put("preferences", exportPreferences())
+            }.toString(2)
+        } finally {
+            store.close()
+        }
+    }
+
+    fun importJson(raw: String) {
+        require(raw.length <= MAX_BACKUP_CHARS) { "Файл резервной копии слишком большой." }
+        val root = JSONObject(raw)
+        require(root.optString("format") == FORMAT) { "Неизвестный формат резервной копии." }
+        require(root.optInt("version", -1) == VERSION) { "Версия резервной копии не поддерживается." }
+        val database = root.getJSONObject("database")
+        val samples = database.getJSONArray("batterySamples")
+        val sessions = database.getJSONArray("chargeSessions")
+        val preferences = root.getJSONObject("preferences")
+        validateRows(samples, SAMPLE_COLUMNS, MAX_SAMPLES)
+        validateRows(sessions, SESSION_COLUMNS, MAX_SESSIONS)
+        validatePreferences(preferences)
+
+        val store = BatteryStore(context)
+        try {
+            val db = store.writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete("battery_samples", null, null)
+                db.delete("charge_sessions", null, null)
+                insertRows(db, "battery_samples", samples, SAMPLE_COLUMNS)
+                insertRows(db, "charge_sessions", sessions, SESSION_COLUMNS)
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        } finally {
+            store.close()
+        }
+        restorePreferences(preferences)
+    }
+
+    private fun exportTable(db: SQLiteDatabase, table: String, columns: List<String>, limit: Int): JSONArray {
+        val result = JSONArray()
+        db.rawQuery("SELECT ${columns.joinToString(",")} FROM $table ORDER BY 1 DESC LIMIT $limit", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val row = JSONObject()
+                columns.forEachIndexed { index, name ->
+                    if (cursor.isNull(index)) row.put(name, JSONObject.NULL)
+                    else when (cursor.getType(index)) {
+                        Cursor.FIELD_TYPE_INTEGER -> row.put(name, cursor.getLong(index))
+                        Cursor.FIELD_TYPE_FLOAT -> row.put(name, cursor.getDouble(index))
+                        Cursor.FIELD_TYPE_STRING -> row.put(name, cursor.getString(index))
+                        else -> row.put(name, JSONObject.NULL)
+                    }
+                }
+                result.put(row)
+            }
+        }
+        return result
+    }
+
+    private fun validateRows(rows: JSONArray, columns: List<String>, limit: Int) {
+        require(rows.length() <= limit) { "В резервной копии слишком много записей." }
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            require(row.keys().asSequence().all { it in columns }) { "В записи найдены неизвестные поля." }
+            columns.forEach { key -> require(row.has(key)) { "В записи отсутствует поле $key." } }
+            if (columns == SAMPLE_COLUMNS) {
+                require(row.optLong("recorded_at", -1L) > 0L)
+                require(row.isNull("percent") || row.optInt("percent", -1) in 0..100)
+                require(row.optInt("plugged", -1) in 0..1)
+            } else {
+                val started = row.optLong("started_at", -1L)
+                require(started > 0L)
+                require(row.isNull("ended_at") || row.optLong("ended_at") >= started)
+                require(row.optInt("start_percent", -1) in 0..100)
+                require(row.optInt("last_percent", -1) in 0..100)
+                require(row.isNull("end_percent") || row.optInt("end_percent") in 0..100)
+            }
+        }
+    }
+
+    private fun insertRows(db: SQLiteDatabase, table: String, rows: JSONArray, columns: List<String>) {
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val values = android.content.ContentValues()
+            columns.forEach { key ->
+                val value = row.get(key)
+                when {
+                    value == JSONObject.NULL -> values.putNull(key)
+                    value is Number -> {
+                        if (value.toDouble() % 1.0 == 0.0) values.put(key, value.toLong())
+                        else values.put(key, value.toDouble())
+                    }
+                    value is String -> values.put(key, value)
+                    value is Boolean -> values.put(key, value)
+                }
+            }
+            db.insertOrThrow(table, null, values)
+        }
+    }
+
+    private fun exportPreferences(): JSONObject {
+        val root = JSONObject()
+        PREFERENCE_FILES.forEach { name ->
+            val values = JSONObject()
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).all.forEach { (key, value) ->
+                when (value) {
+                    is String, is Boolean, is Int, is Long, is Float, is Double -> values.put(key, value)
+                    is Set<*> -> values.put(key, JSONArray(value.filterIsInstance<String>()))
+                }
+            }
+            root.put(name, values)
+        }
+        return root
+    }
+
+    private fun validatePreferences(root: JSONObject) {
+        require(root.keys().asSequence().all { it in PREFERENCE_FILES }) { "В резервной копии найдены неизвестные разделы." }
+        PREFERENCE_FILES.forEach { section ->
+            require((root.optJSONObject(section) ?: JSONObject()).length() <= 1000)
+        }
+        val settings = root.optJSONObject("doctor_akb_settings") ?: JSONObject()
+        require(settings.optInt("alert_low_percent", 20) in 5..50)
+        require(settings.optInt("alert_high_percent", 80) in 50..100)
+        require(settings.optInt("alert_high_temp", 45) in 35..60)
+        val capacity = settings.optInt("design_capacity_mah", 0)
+        require(capacity == 0 || capacity in 500..20_000)
+    }
+
+    private fun restorePreferences(root: JSONObject) {
+        PREFERENCE_FILES.forEach { name ->
+            val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            val values = root.optJSONObject(name) ?: JSONObject()
+            values.keys().forEach { key ->
+                when (val value = values.get(key)) {
+                    JSONObject.NULL -> Unit
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Double -> editor.putFloat(key, value.toFloat())
+                    is JSONArray -> editor.putString(key, value.toString())
+                }
+            }
+            editor.apply()
+        }
+    }
+
+    companion object {
+        private const val FORMAT = "doctor-akb-backup"
+        private const val VERSION = 1
+        private const val MAX_SAMPLES = 20_000
+        private const val MAX_SESSIONS = 2_000
+        private const val MAX_BACKUP_CHARS = 20_000_000
+        private val PREFERENCE_FILES = listOf(
+            "doctor_akb_settings", "doctor_akb_cable_tests", "doctor_akb_idle_drain"
+        )
+        private val SAMPLE_COLUMNS = listOf(
+            "recorded_at", "percent", "temperature_c", "voltage_mv", "current_ua",
+            "charge_counter_uah", "plugged", "plug_type", "battery_health", "technology", "status"
+        )
+        private val SESSION_COLUMNS = listOf(
+            "started_at", "ended_at", "start_percent", "last_percent", "end_percent",
+            "start_counter_uah", "last_counter_uah", "end_counter_uah", "max_temperature_c", "peak_power_mw"
+        )
+    }
+}

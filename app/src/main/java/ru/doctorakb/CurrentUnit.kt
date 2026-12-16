@@ -4,5 +4,6 @@ package ru.doctorakb
 enum class CurrentUnit {
     AUTO,
     MICROAMPS,
-    MILLIAMPS
+    MILLIAMPS,
+    DIVIDE_BY_TEN
 }

@@ -15,6 +15,7 @@ object BatteryTelemetryReader {
     private var lastChargingState: Boolean? = null
     private var lastCurrentUnit: CurrentUnit? = null
     private var lastInvertCurrentSign: Boolean? = null
+    private var lastManufacturerProfile: BatteryManufacturerProfile? = null
 
     fun read(
         manager: BatteryManager,
@@ -38,16 +39,19 @@ object BatteryTelemetryReader {
     fun smooth(reading: BatteryReading): BatteryReading {
         if ((lastChargingState != null && lastChargingState != reading.charging) ||
             (lastCurrentUnit != null && lastCurrentUnit != reading.currentUnit) ||
-            (lastInvertCurrentSign != null && lastInvertCurrentSign != reading.invertCurrentSign)
+            (lastInvertCurrentSign != null && lastInvertCurrentSign != reading.invertCurrentSign) ||
+            (lastManufacturerProfile != null && lastManufacturerProfile != reading.manufacturerProfile)
         ) recentCurrentMa.clear()
         lastChargingState = reading.charging
         lastCurrentUnit = reading.currentUnit
         lastInvertCurrentSign = reading.invertCurrentSign
-        val normalized = BatteryDiagnostics.normalizeCurrentMilliAmps(
-            reading.currentMicroAmps,
-            reading.charging,
-            reading.invertCurrentSign,
-            reading.currentUnit
+        lastManufacturerProfile = reading.manufacturerProfile
+        val normalized = BatteryTelemetryManager.normalizeCurrentMilliAmps(
+            rawCurrent = reading.currentMicroAmps,
+            charging = reading.charging,
+            invertSign = reading.invertCurrentSign,
+            unit = reading.currentUnit,
+            status = reading.status
         ) ?: return reading.copy(smoothedCurrentMilliAmps = null)
         if (!normalized.isFinite()) return reading
         recentCurrentMa.addLast(normalized)
@@ -61,6 +65,7 @@ object BatteryTelemetryReader {
         lastChargingState = null
         lastCurrentUnit = null
         lastInvertCurrentSign = null
+        lastManufacturerProfile = null
     }
 }
 

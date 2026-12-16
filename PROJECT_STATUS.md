@@ -245,3 +245,11 @@
 - Добавлен `KernelAndBatteryReaderTest.kt` с проверками профилей шести групп производителей, sysfs-конверсии voltage/temp/charge_full, null при недоступных/некорректных узлах, AUTO-порогов 15 000/15 001, знака по статусу и режима ÷10.
 - Эти тесты намеренно ссылаются на новые типы/контракты, которых ещё нет; коммит предназначен для проверки RED в GitHub Actions перед реализацией.
 - Следующий шаг: подтвердить ожидаемое падение CI №123, затем добавить гибридный reader и настройки профиля.
+
+
+## Task 1 — реализация гибридного чтения и профилей — 2026-12-16
+- RED подтверждён CI run #124: `:app:compileDebugUnitTestKotlin` завершился ошибками именно на отсутствующих `KernelAndBatteryReader`, `BatteryManufacturerProfile`, `DIVIDE_BY_TEN` и аргументе `status`. Лог: https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/49902821631.
+- Добавлен `KernelAndBatteryReader.kt`: безопасное чтение sysfs current_now / batt_current_now / current_avg / voltage_now / temp / charge_full / charge_full_design / cycle_count с fallback на существующие BatteryManager и sticky intent данные; профиль определяется по Build manufacturer/brand/model.
+- Добавлены ручной режим ÷10 и сохранение выбранного профиля; ток нормализуется по статусу CHARGING / DISCHARGING, ручная инверсия применяется последней. Сглаживание сбрасывается при изменении профиля.
+- В `BatteryReading` добавлены необязательные реальные аппаратные cycle_count / charge_full / charge_full_design; режим ÷10 в регрессионном тесте проверяет 2636 / 10 = 263,6 мА.
+- Следующий шаг: интегрировать hybrid reader в Activity и сервис и выполнить полный CI на новом коммите.

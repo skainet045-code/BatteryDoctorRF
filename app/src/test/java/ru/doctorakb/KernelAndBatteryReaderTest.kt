@@ -78,6 +78,15 @@ class KernelAndBatteryReaderTest {
     }
 
     @Test
+    fun batteryIntentTemperatureRejectsUnavailableSentinelAndAcceptsSubZeroValues() {
+        assertEquals(-8.5f, temperatureCFromBatteryExtra(-85, true)!!, 0.001f)
+        assertEquals(0f, temperatureCFromBatteryExtra(0, true)!!, 0.001f)
+        assertEquals(null, temperatureCFromBatteryExtra(-1, true))
+        assertEquals(null, temperatureCFromBatteryExtra(250, false))
+        assertEquals(null, temperatureCFromBatteryExtra(1_001, true))
+    }
+
+    @Test
     fun parsesNegativeBatteryTemperatureInTenthsOfADegree() {
         val snapshot = KernelAndBatteryReader.parseSysfsSnapshot(readText = { path ->
             if (path.endsWith("/temp")) "-85" else null

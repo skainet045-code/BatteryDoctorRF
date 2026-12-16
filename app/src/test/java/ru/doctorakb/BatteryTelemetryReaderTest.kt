@@ -29,7 +29,7 @@ class BatteryTelemetryReaderTest {
     }
 
     @Test
-    fun smoothsLastFiveSamplesAndNormalizesPolarity() {
+    fun smoothsLastFiveSamplesAndPreservesOemPolarity() {
         BatteryTelemetryReader.resetSmoothing()
         assertEquals(1_000.0, BatteryTelemetryReader.smooth(reading(1_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
         assertEquals(1_500.0, BatteryTelemetryReader.smooth(reading(2_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
@@ -37,7 +37,7 @@ class BatteryTelemetryReaderTest {
         assertEquals(2_500.0, BatteryTelemetryReader.smooth(reading(4_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
         assertEquals(3_000.0, BatteryTelemetryReader.smooth(reading(5_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
         assertEquals(4_000.0, BatteryTelemetryReader.smooth(reading(6_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
-        assertEquals(-6_000.0, BatteryTelemetryReader.smooth(reading(6_000L, false)).normalizedCurrentMilliAmps!!, 0.001)
+        assertEquals(-6_000.0, BatteryTelemetryReader.smooth(reading(-6_000L, false)).normalizedCurrentMilliAmps!!, 0.001)
     }
 
     @Test

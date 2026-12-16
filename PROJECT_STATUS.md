@@ -220,3 +220,5 @@
 - CI run #112 (`49894747100`) confirmed that Kotlin compilation succeeds, but unit tests exposed two existing expectations to reconcile: AUTO boundary through `BatteryDiagnostics` and a contradictory 10%/19% session threshold test. Updated the facade delegation and made session qualification consistently require ΔSOC≥20%; also changed cable-test averaging to accept only raw positive CHARGING current >50 mA. A fresh CI run is required.
 
 - Последний полный успешный CI перед дополнительными изменениями: #117, https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/49895922416. Debug, unit tests, lint, release и публикация артефакта прошли успешно. Физическая проверка на Samsung Galaxy A15 4G не выполнена.
+
+- CI #118 для сохранения OEM-знака завершился неуспешно только из-за устаревшего теста сглаживания, который подавал положительный ток при статусе разряда. Исправлен тестовый вход на реальный Samsung-знак (отрицательный ток при разряде); производственный код не откатывался. Новый CI запускается.

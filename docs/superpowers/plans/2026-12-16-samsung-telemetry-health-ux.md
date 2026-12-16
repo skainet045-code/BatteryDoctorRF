@@ -92,5 +92,5 @@
 - [x] Review the complete diff for import idempotency, Russian strings, null handling and source-file boundaries.
 - [x] Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` in GitHub Actions for commit `88d1b7670c3aab0d1b14b1e1657103d3efc137e0` (run #117 successful).
 - [x] Record exact run URL and result in PROJECT_STATUS.md.
-- [ ] Re-run the full workflow after the OEM-sign and OLED no-data refinements.
+- [ ] Re-run the full workflow after the OEM-sign and OLED no-data refinements; run #118 found one outdated polarity test, now corrected to use negative raw discharge current.
 - [x] Keep PR open until physical Samsung Galaxy A15 4G validation is performed.

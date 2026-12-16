@@ -30,4 +30,36 @@ class UsbTesterMeasurementTest {
         assertNull(UsbTesterMeasurement.create("Adapter", "Cable", 5.0, 20.1, time))
         assertNull(UsbTesterMeasurement.create("Adapter", "Cable", Double.NaN, 1.0, time))
     }
+    
+    @Test
+    fun comparesAdapterOutputAndCableEndAtSimilarLoad() {
+        val adapter = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 9.0, 2.0, 1_765_000_000_000L,
+            measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT
+        )!!
+        val cableEnd = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 8.7, 2.02, 1_765_000_060_000L,
+            measurementPoint = UsbMeasurementPoint.CABLE_END
+        )!!
+        val result = UsbTesterMeasurement.compare(listOf(cableEnd, adapter))!!
+        assertEquals(0.3, result.voltageDropV, 0.0001)
+        assertEquals(3.3333, result.voltageDropPercent, 0.001)
+    }
+
+    @Test
+    fun doesNotCompareDifferentLoadsOrUnspecifiedPoints() {
+        val adapter = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 9.0, 2.0, 1_765_000_000_000L,
+            measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT
+        )!!
+        val mismatchedLoad = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 8.7, 3.0, 1_765_000_060_000L,
+            measurementPoint = UsbMeasurementPoint.CABLE_END
+        )!!
+        val unspecified = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 8.7, 2.0, 1_765_000_060_000L
+        )!!
+        assertNull(UsbTesterMeasurement.compare(listOf(adapter, mismatchedLoad)))
+        assertNull(UsbTesterMeasurement.compare(listOf(adapter, unspecified)))
+    }
 }

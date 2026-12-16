@@ -47,4 +47,18 @@ class UsbTesterBackupValidatorTest {
             JSONArray().put(record().put("voltageV", 60.0)).toString()
         )
     }
+    
+    @Test
+    fun acceptsNewMeasurementPointAndLegacyRecordWithoutIt() {
+        val newRecord = record().put("measurementPoint", "ADAPTER_OUTPUT")
+        UsbTesterBackupValidator.validate(JSONArray().put(newRecord).toString())
+        UsbTesterBackupValidator.validate(JSONArray().put(record()).toString())
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsUnknownMeasurementPoint() {
+        UsbTesterBackupValidator.validate(
+            JSONArray().put(record().put("measurementPoint", "INSIDE_PHONE")).toString()
+        )
+    }
 }

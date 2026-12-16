@@ -73,7 +73,10 @@ class CableTestRepository(context: Context) {
                         voltageV = item.optDouble("voltageV", Double.NaN),
                         currentA = item.optDouble("currentA", Double.NaN),
                         recordedAt = item.optLong("recordedAt", -1L),
-                        id = item.optString("id")
+                        id = item.optString("id"),
+                        measurementPoint = runCatching {
+                            UsbMeasurementPoint.valueOf(item.optString("measurementPoint", "UNSPECIFIED"))
+                        }.getOrDefault(UsbMeasurementPoint.UNSPECIFIED)
                     )
                     if (record != null) add(record)
                 }
@@ -93,6 +96,7 @@ class CableTestRepository(context: Context) {
                 put("voltageV", item.voltageV)
                 put("currentA", item.currentA)
                 put("recordedAt", item.recordedAt)
+                put("measurementPoint", item.measurementPoint.name)
             })
         }
         preferences.edit().putString(KEY_USB_RECORDS, array.toString()).apply()
@@ -110,6 +114,7 @@ class CableTestRepository(context: Context) {
                 put("voltageV", item.voltageV)
                 put("currentA", item.currentA)
                 put("recordedAt", item.recordedAt)
+                put("measurementPoint", item.measurementPoint.name)
             })
         }
         preferences.edit().putString(KEY_USB_RECORDS, array.toString()).apply()
@@ -223,6 +228,13 @@ internal object CableTestBackupValidator {
 
 
 /** A manual reading taken directly from an external USB power meter. */
+enum class UsbMeasurementPoint {
+    UNSPECIFIED,
+    ADAPTER_OUTPUT,
+    CABLE_END
+}
+
+/** A manual reading taken directly from an external USB power meter. */
 data class UsbTesterRecord(
     val id: String,
     val adapterName: String,
@@ -230,7 +242,16 @@ data class UsbTesterRecord(
     val voltageV: Double,
     val currentA: Double,
     val powerW: Double,
-    val recordedAt: Long
+    val recordedAt: Long,
+    val measurementPoint: UsbMeasurementPoint = UsbMeasurementPoint.UNSPECIFIED
+)
+
+data class UsbTesterComparison(
+    val adapterVoltageV: Double,
+    val cableEndVoltageV: Double,
+    val currentA: Double,
+    val voltageDropV: Double,
+    val voltageDropPercent: Double
 )
 
 internal object UsbTesterMeasurement {
@@ -240,7 +261,8 @@ internal object UsbTesterMeasurement {
         voltageV: Double,
         currentA: Double,
         recordedAt: Long,
-        id: String = UUID.randomUUID().toString()
+        id: String = UUID.randomUUID().toString(),
+        measurementPoint: UsbMeasurementPoint = UsbMeasurementPoint.UNSPECIFIED
     ): UsbTesterRecord? {
         val adapter = adapterName.trim()
         val cable = cableName.trim()
@@ -250,7 +272,37 @@ internal object UsbTesterMeasurement {
         if (recordedAt <= 0L || id.isBlank() || id.length > 128) return null
         val power = voltageV * currentA
         if (!power.isFinite() || power > 1_000.0) return null
-        return UsbTesterRecord(id, adapter, cable, voltageV, currentA, power, recordedAt)
+        return UsbTesterRecord(id, adapter, cable, voltageV, currentA, power, recordedAt, measurementPoint)
+    }
+
+    fun compare(records: List<UsbTesterRecord>): UsbTesterComparison? {
+        val candidates = records.filter { it.measurementPoint != UsbMeasurementPoint.UNSPECIFIED }
+            .sortedByDescending { it.recordedAt }
+        for (firstIndex in candidates.indices) {
+            val first = candidates[firstIndex]
+            for (secondIndex in firstIndex + 1 until candidates.size) {
+                val second = candidates[secondIndex]
+                if (!first.adapterName.equals(second.adapterName, ignoreCase = true) ||
+                    !first.cableName.equals(second.cableName, ignoreCase = true) ||
+                    first.measurementPoint == second.measurementPoint ||
+                    kotlin.math.abs(first.recordedAt - second.recordedAt) > 30 * 60 * 1000L
+                ) continue
+                val currentDifference = kotlin.math.abs(first.currentA - second.currentA)
+                val averageCurrent = (first.currentA + second.currentA) / 2.0
+                if (currentDifference > maxOf(0.05, averageCurrent * 0.05)) continue
+                val adapter = if (first.measurementPoint == UsbMeasurementPoint.ADAPTER_OUTPUT) first else second
+                val cable = if (first.measurementPoint == UsbMeasurementPoint.CABLE_END) first else second
+                val drop = adapter.voltageV - cable.voltageV
+                return UsbTesterComparison(
+                    adapterVoltageV = adapter.voltageV,
+                    cableEndVoltageV = cable.voltageV,
+                    currentA = averageCurrent,
+                    voltageDropV = drop,
+                    voltageDropPercent = drop / adapter.voltageV * 100.0
+                )
+            }
+        }
+        return null
     }
 }
 
@@ -258,6 +310,7 @@ internal object UsbTesterMeasurement {
 /** Strictly validates manually entered external USB meter readings in backups. */
 internal object UsbTesterBackupValidator {
     private val required = setOf("id", "adapterName", "cableName", "voltageV", "currentA", "recordedAt")
+    private val optional = setOf("measurementPoint")
     fun validate(raw: String) {
         require(raw.length <= 1_000_000) { "История USB-тестера слишком велика." }
         val array = JSONArray(raw)
@@ -265,17 +318,23 @@ internal object UsbTesterBackupValidator {
         val ids = mutableSetOf<String>()
         for (i in 0 until array.length()) {
             val item = array.optJSONObject(i) ?: throw IllegalArgumentException("Неверная запись USB-тестера.")
-            require(item.keys().asSequence().toSet() == required) { "Неверные поля записи USB-тестера." }
+            val keys = item.keys().asSequence().toSet()
+            require(keys.containsAll(required) && keys.all { it in required || it in optional }) {
+                "Неверные поля записи USB-тестера."
+            }
             val id = item.get("id") as? String ?: throw IllegalArgumentException("Неверный ID USB-тестера.")
             val adapter = item.get("adapterName") as? String ?: throw IllegalArgumentException("Неверное имя адаптера.")
             val cable = item.get("cableName") as? String ?: throw IllegalArgumentException("Неверное имя кабеля.")
             val voltage = item.get("voltageV") as? Number ?: throw IllegalArgumentException("Неверное напряжение.")
             val current = item.get("currentA") as? Number ?: throw IllegalArgumentException("Неверный ток.")
             val time = item.get("recordedAt") as? Number ?: throw IllegalArgumentException("Неверное время.")
+            val point = if (item.has("measurementPoint")) {
+                runCatching { UsbMeasurementPoint.valueOf(item.getString("measurementPoint")) }.getOrNull()
+            } else UsbMeasurementPoint.UNSPECIFIED
             // Convert exactly: Number.toLong() silently saturates for values outside Long range.
             val timestamp = runCatching { time.toString().toBigDecimal().longValueExact() }.getOrNull()
-            require(timestamp != null &&
-                UsbTesterMeasurement.create(adapter, cable, voltage.toDouble(), current.toDouble(), timestamp, id) != null &&
+            require(point != null && timestamp != null &&
+                UsbTesterMeasurement.create(adapter, cable, voltage.toDouble(), current.toDouble(), timestamp, id, point) != null &&
                 ids.add(id)) { "Недопустимые или повторяющиеся данные USB-тестера." }
         }
     }

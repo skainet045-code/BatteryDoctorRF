@@ -632,6 +632,7 @@ private fun CableTestPanel(
     var usbCableName by remember { mutableStateOf("") }
     var usbVoltageText by remember { mutableStateOf("") }
     var usbCurrentText by remember { mutableStateOf("") }
+    var usbMeasurementPoint by remember { mutableStateOf(UsbMeasurementPoint.CABLE_END) }
     var usbInputError by remember { mutableStateOf<String?>(null) }
     var testName by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
@@ -743,11 +744,23 @@ private fun CableTestPanel(
         value = usbCurrentText, onValueChange = { usbCurrentText = it.take(12).replace(',', '.') },
         modifier = Modifier.fillMaxWidth(), label = { Text("Ток USB, А") }, singleLine = true
     )
+    Text("Точка измерения", style = MaterialTheme.typography.labelLarge)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = { usbMeasurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT },
+            enabled = usbMeasurementPoint != UsbMeasurementPoint.ADAPTER_OUTPUT
+        ) { Text("Выход адаптера") }
+        Button(
+            onClick = { usbMeasurementPoint = UsbMeasurementPoint.CABLE_END },
+            enabled = usbMeasurementPoint != UsbMeasurementPoint.CABLE_END
+        ) { Text("Конец кабеля") }
+    }
     Button(onClick = {
         val voltage = usbVoltageText.toDoubleOrNull()
         val current = usbCurrentText.toDoubleOrNull()
         val record = if (voltage != null && current != null) UsbTesterMeasurement.create(
-            adapterName, usbCableName, voltage, current, System.currentTimeMillis()
+            adapterName, usbCableName, voltage, current, System.currentTimeMillis(),
+            measurementPoint = usbMeasurementPoint
         ) else null
         if (record == null) {
             usbInputError = "Проверьте названия и значения: напряжение 1–50 В, ток больше 0 и не выше 20 А."
@@ -768,8 +781,37 @@ private fun CableTestPanel(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(record.adapterName + " · " + record.cableName, fontWeight = FontWeight.SemiBold)
                     Text(String.format(Locale.getDefault(), "%.2f В × %.3f А = %.2f Вт", record.voltageV, record.currentA, record.powerW))
+                    Text(
+                        when (record.measurementPoint) {
+                            UsbMeasurementPoint.ADAPTER_OUTPUT -> "Точка: выход адаптера"
+                            UsbMeasurementPoint.CABLE_END -> "Точка: конец кабеля"
+                            UsbMeasurementPoint.UNSPECIFIED -> "Точка измерения не указана (старая запись)"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     Text(formatTime(record.recordedAt), style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { onDeleteUsbTester(record.id) }) { Text("Удалить замер USB") }
+                }
+            }
+        }
+        UsbTesterMeasurement.compare(usbTesterRecords)?.let { comparison ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Падение напряжения на кабеле", fontWeight = FontWeight.SemiBold)
+                    Text(String.format(
+                        Locale.getDefault(),
+                        "%.3f В (%.1f%%)",
+                        comparison.voltageDropV,
+                        comparison.voltageDropPercent
+                    ), style = MaterialTheme.typography.titleLarge)
+                    Text(String.format(
+                        Locale.getDefault(),
+                        "Адаптер: %.2f В · конец кабеля: %.2f В · ток: %.2f А",
+                        comparison.adapterVoltageV,
+                        comparison.cableEndVoltageV,
+                        comparison.currentA
+                    ))
+                    Text("Пара подобрана для одного адаптера и кабеля, при близком токе (разница не более 5% или 0,05 А) и интервале до 30 минут. Это ориентировочная оценка: режим USB-PD и нагрузка должны оставаться одинаковыми.")
                 }
             }
         }

@@ -426,15 +426,15 @@ private fun ChargeScreen(
     reading?.technology?.let { InfoCard("Химия / технология", it) }
     InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
     InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
-    val currentMa = reading?.normalizedCurrentMilliAmps
-    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%.0f мА", it) } ?: "Нет данных")
+    val currentMa = reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }
+    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%+.0f мА", it) } ?: "Нет достоверного тока")
     InfoCard(
         "Мощность на стороне АКБ",
         reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
             ?: "Нет достоверного показания"
     )
     if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
-        reading.normalizedCurrentMilliAmps == null
+        currentMa == null
     ) {
         Text(
             "Контроллер АКБ не передаёт ток в режиме разряда — подключите зарядное устройство.",

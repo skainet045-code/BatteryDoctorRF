@@ -58,7 +58,7 @@ class BatteryWideWidgetReceiver : AppWidgetProvider() {
                             setTextViewText(R.id.widget_wide_charge, reading?.percent?.let { "$it%" } ?: "—")
                             setTextViewText(
                                 R.id.widget_wide_current,
-                                reading?.normalizedCurrentMilliAmps?.let {
+                                reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }?.let {
                                     String.format(Locale.getDefault(), "%+.0f мА", it)
                                 } ?: "—"
                             )
@@ -114,7 +114,7 @@ class WidgetConfigureActivity : ComponentActivity() {
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-        setResult(RESULT_CANCELED)
+        setResult(RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             finish()
             return
@@ -133,19 +133,22 @@ class WidgetConfigureActivity : ComponentActivity() {
                             .putInt(alphaKey(widgetId), alpha.coerceIn(40, 255))
                             .apply()
                         lifecycleScope.launch {
-                            try {
-                                runCatching {
-                                    BatteryInfoWidget().updateAll(this@WidgetConfigureActivity)
-                                }
-                                runCatching {
-                                    BatteryWideWidgetReceiver.requestUpdate(this@WidgetConfigureActivity)
-                                }
-                            } finally {
+                            val updateResult = runCatching {
+                                BatteryInfoWidget().updateAll(this@WidgetConfigureActivity)
+                                BatteryWideWidgetReceiver.requestUpdate(this@WidgetConfigureActivity)
+                            }
+                            updateResult.onSuccess {
                                 setResult(
                                     RESULT_OK,
                                     Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                                 )
                                 finish()
+                            }.onFailure {
+                                android.widget.Toast.makeText(
+                                    this@WidgetConfigureActivity,
+                                    "Не удалось обновить виджет. Повторите сохранение.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     },

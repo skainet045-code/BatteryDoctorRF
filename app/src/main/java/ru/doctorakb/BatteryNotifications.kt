@@ -108,7 +108,7 @@ object BatteryNotifications {
             append(percent).append(" • ").append(state)
             watts?.let { append(" (").append(it).append(')') }
         }
-        val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() }
+        val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
             ?.let { String.format(java.util.Locale.getDefault(), "%+.0f мА", it) } ?: "нет данных"
         val voltage = reading?.voltageMilliVolts?.takeIf { it > 0 }
             ?.let { String.format(java.util.Locale.getDefault(), "%.2f В", it / 1_000.0) } ?: "нет данных"

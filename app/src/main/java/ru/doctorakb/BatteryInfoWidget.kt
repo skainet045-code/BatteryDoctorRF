@@ -43,14 +43,12 @@ class BatteryInfoWidget : GlanceAppWidget() {
             android.graphics.Color.blue(baseArgb)
         )
         provideContent {
-            val current = values?.normalizedCurrentMilliAmps?.let {
-                String.format(Locale.getDefault(), "%+.0f мА", it)
-            } ?: "Ток: нет данных"
-            val power = values?.let { reading ->
-                val validCurrent = reading.normalizedCurrentMilliAmps?.let { kotlin.math.abs(it) >= 1.0 } == true
-                reading.powerWatts?.takeIf { validCurrent && it.isFinite() }?.let {
-                    String.format(Locale.getDefault(), "%+.1f Вт", it)
-                }
+            val current = values?.normalizedCurrentMilliAmps
+                ?.takeIf { kotlin.math.abs(it) >= 1.0 }
+                ?.let { String.format(Locale.getDefault(), "%+.0f мА", it) }
+                ?: "Ток: нет данных"
+            val power = values?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
+                String.format(Locale.getDefault(), "%+.1f Вт", it)
             } ?: "Мощность: —"
             val status = when {
                 values?.status == android.os.BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"

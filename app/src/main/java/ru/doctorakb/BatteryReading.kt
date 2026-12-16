@@ -31,6 +31,11 @@ data class BatteryReading(
             currentMicroAmps, charging, invertCurrentSign, currentUnit
         )
 
+    val positiveChargingCurrentMilliAmps: Double?
+        get() = BatteryTelemetryManager.positiveChargingCurrentMilliAmps(
+            currentMicroAmps, status, currentUnit, invertCurrentSign
+        )
+
     val chargingPowerMilliWatts: Long?
         get() = BatteryTelemetryManager.chargingPowerMilliWatts(
             currentMicroAmps, status, currentUnit, voltageMilliVolts, invertCurrentSign

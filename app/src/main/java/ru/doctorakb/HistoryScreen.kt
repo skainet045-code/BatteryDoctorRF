@@ -44,8 +44,8 @@ private fun CableTestPanel(
             secondsLeft = 30
             repeat(30) { second ->
                 val sample = readCurrentBattery(context)
-                val current = sample?.normalizedCurrentMilliAmps
-                if (sample != null && current != null && current > 50.0) {
+                val current = sample?.positiveChargingCurrentMilliAmps
+                if (sample != null && current != null) {
                     collected.add(current)
                     readings.add(sample)
                     samples = collected.toList()

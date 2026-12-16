@@ -17,6 +17,13 @@ class BatteryTelemetryManagerTest {
         assertEquals(2.636, BatteryTelemetryManager.toMilliAmps(2636L, CurrentUnit.MICROAMPS)!!, 0.001)
         assertEquals(2636.0, BatteryTelemetryManager.toMilliAmps(2636L, CurrentUnit.MILLIAMPS)!!, 0.001)
     }
+    @Test fun cableAveragesAcceptOnlyPositiveChargingCurrentAboveFiftyMilliAmps() {
+        assertNull(BatteryTelemetryManager.positiveChargingCurrentMilliAmps(-900L, 2, CurrentUnit.AUTO))
+        assertNull(BatteryTelemetryManager.positiveChargingCurrentMilliAmps(50L, 2, CurrentUnit.AUTO))
+        assertNull(BatteryTelemetryManager.positiveChargingCurrentMilliAmps(900L, 3, CurrentUnit.AUTO))
+        assertEquals(51.0, BatteryTelemetryManager.positiveChargingCurrentMilliAmps(51L, 2, CurrentUnit.AUTO)!!, 0.001)
+    }
+
     @Test fun chargingPowerRejectsNegativeTransitionAndNonChargingStatus() {
         assertNull(BatteryTelemetryManager.chargingPowerMilliWatts(-900L, 2, CurrentUnit.AUTO, 4255))
         assertNull(BatteryTelemetryManager.chargingPowerMilliWatts(900L, 3, CurrentUnit.AUTO, 4255))

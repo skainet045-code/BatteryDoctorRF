@@ -44,7 +44,7 @@
 - [x] Run CI to observe the normalization tests fail against old behavior.
 - [x] Implement the manager and route BatteryDiagnostics through it.
 - [x] Apply the migration before backup restore; add one-time local settings/data migration marker.
-- [x] Run CI debug, unit tests, lint, release; record outcome.
+- [ ] Run CI debug, unit tests, lint, release; record outcome.
 
 ### Task 2: Capacity estimate and session quality
 
@@ -62,7 +62,7 @@
 - [x] Add tests for 69%/2,792,000 to 95%/3,800,000 => approximately 3,876.923 mAh, direct counter estimate, and invalid inputs.
 - [x] Implement capacity calculator and session gating.
 - [x] Pass estimate provenance and count into HealthScreen; show calibration progress X of 3 and preliminary label.
-- [x] Verify via CI.
+- [ ] Verify via CI.
 
 ### Task 3: Extract PiP and OLED screens
 

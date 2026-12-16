@@ -11,9 +11,9 @@ class BatterySessionMathTest {
             3_000.0,
             BatterySessionMath.estimateCapacityMah(
                 startChargeCounterMicroAh = 1_000_000L,
-                endChargeCounterMicroAh = 1_300_000L,
+                endChargeCounterMicroAh = 1_600_000L,
                 startPercent = 50,
-                endPercent = 60
+                endPercent = 70
             )!!,
             0.001
         )

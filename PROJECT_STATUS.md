@@ -216,3 +216,5 @@
 - Предварительная ёмкость рассчитывается по одной качественной сессии с ΔSOC≥20% либо по валидному charge counter и текущему SOC; три квалифицированные сессии повышают уровень точности. Health UI показывает прогресс X из 3.
 - PiP/OLED вынесены в `PipAndOledScreens.kt`; OLED pixel-shift анимируется раз в минуту на чёрном фоне. История и здоровье вынесены в `HistoryScreen.kt` и `HealthScreen.kt`; сохранённые USB-замеры показаны перед сворачиваемой формой.
 - Добавлены регрессионные тесты `BatteryTelemetryManagerTest.kt` и `BatteryHealthCalculatorTest.kt`. Проверка CI для итогового коммита ожидается; локальный Gradle недоступен. Физическая проверка Samsung Galaxy A15 4G ещё не выполнена.
+
+- CI run #112 (`49894747100`) confirmed that Kotlin compilation succeeds, but unit tests exposed two existing expectations to reconcile: AUTO boundary through `BatteryDiagnostics` and a contradictory 10%/19% session threshold test. Updated the facade delegation and made session qualification consistently require ΔSOC≥20%; also changed cable-test averaging to accept only raw positive CHARGING current >50 mA. A fresh CI run is required.

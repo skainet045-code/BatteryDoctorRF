@@ -14,7 +14,10 @@ object BatteryDiagnostics {
         invertSign: Boolean = false,
         unit: CurrentUnit = CurrentUnit.AUTO
     ): Double? = BatteryTelemetryManager.normalizeCurrentMilliAmps(
-        currentMicroAmps, charging, invertSign, unit
+        rawCurrent = currentMicroAmps,
+        charging = charging,
+        invertSign = invertSign,
+        unit = unit
     )
 
     fun averageCurrentMilliAmps(samplesMicroAmps: List<Long>): Double? {

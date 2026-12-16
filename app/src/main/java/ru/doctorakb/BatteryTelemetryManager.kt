@@ -40,6 +40,19 @@ object BatteryTelemetryManager {
         return if (invertSign) -expected else expected
     }
 
+    /** Positive raw charging current for averages; rejects transients, discharging and FULL. */
+    fun positiveChargingCurrentMilliAmps(
+        rawCurrent: Long?,
+        status: Int,
+        unit: CurrentUnit,
+        invertSign: Boolean = false
+    ): Double? {
+        if (status != BATTERY_STATUS_CHARGING) return null
+        val signedCurrentMa = toMilliAmps(rawCurrent, unit) ?: return null
+        val effectiveCurrentMa = if (invertSign) -signedCurrentMa else signedCurrentMa
+        return effectiveCurrentMa.takeIf { it > 50.0 }
+    }
+
     /** Only a positive, meaningful raw charging sample may contribute to session peak power. */
     fun chargingPowerMilliWatts(
         rawCurrent: Long?,
@@ -48,10 +61,9 @@ object BatteryTelemetryManager {
         voltageMilliVolts: Int?,
         invertSign: Boolean = false
     ): Long? {
-        if (status != BATTERY_STATUS_CHARGING || voltageMilliVolts == null || voltageMilliVolts <= 0) return null
-        val signedCurrentMa = toMilliAmps(rawCurrent, unit) ?: return null
-        val effectiveCurrentMa = if (invertSign) -signedCurrentMa else signedCurrentMa
-        if (effectiveCurrentMa <= 50.0) return null
+        if (voltageMilliVolts == null || voltageMilliVolts <= 0) return null
+        val effectiveCurrentMa = positiveChargingCurrentMilliAmps(rawCurrent, status, unit, invertSign)
+            ?: return null
         val power = effectiveCurrentMa * voltageMilliVolts / 1_000.0
         return power.takeIf { it.isFinite() && it > 0.0 }?.toLong()
     }

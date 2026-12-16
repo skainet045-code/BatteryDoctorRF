@@ -1,0 +1,40 @@
+package ru.doctorakb
+
+import android.os.BatteryManager
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BatteryTelemetryReaderTest {
+    private fun reading(rawCurrent: Long, charging: Boolean) = BatteryReading(
+        recordedAt = 1L,
+        percent = 50,
+        temperatureC = 25f,
+        voltageMilliVolts = 4_000,
+        currentMicroAmps = rawCurrent,
+        chargeCounterMicroAh = null,
+        plugged = charging,
+        plugType = 0,
+        batteryHealth = BatteryManager.BATTERY_HEALTH_GOOD,
+        technology = null,
+        status = if (charging) BatteryManager.BATTERY_STATUS_CHARGING else BatteryManager.BATTERY_STATUS_DISCHARGING
+    )
+
+    @Test
+    fun smoothsLastFiveSamplesAndNormalizesPolarity() {
+        BatteryTelemetryReader.resetSmoothing()
+        assertEquals(1_000.0, BatteryTelemetryReader.smooth(reading(1_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
+        assertEquals(1_500.0, BatteryTelemetryReader.smooth(reading(2_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
+        assertEquals(2_000.0, BatteryTelemetryReader.smooth(reading(3_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
+        assertEquals(2_500.0, BatteryTelemetryReader.smooth(reading(4_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
+        assertEquals(3_000.0, BatteryTelemetryReader.smooth(reading(5_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
+        assertEquals(4_000.0, BatteryTelemetryReader.smooth(reading(6_000L, true)).normalizedCurrentMilliAmps!!, 0.001)
+        assertEquals(-6_000.0, BatteryTelemetryReader.smooth(reading(6_000L, false)).normalizedCurrentMilliAmps!!, 0.001)
+    }
+
+    @Test
+    fun calculatesPowerFromMilliampMagnitude() {
+        BatteryTelemetryReader.resetSmoothing()
+        val value = BatteryTelemetryReader.smooth(reading(3_000L, true))
+        assertEquals(12.0, value.powerWatts!!, 0.001)
+    }
+}

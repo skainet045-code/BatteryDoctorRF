@@ -1,7 +1,6 @@
 package ru.doctorakb
 
 import android.content.Context
-import android.os.BatteryManager
 import java.util.ArrayDeque
 
 /**
@@ -11,9 +10,12 @@ import java.util.ArrayDeque
  */
 object BatteryTelemetryReader {
     private val recentCurrentMa = ArrayDeque<Double>(5)
+    private var lastChargingState: Boolean? = null
 
     @Synchronized
     fun smooth(reading: BatteryReading): BatteryReading {
+        if (lastChargingState != null && lastChargingState != reading.charging) recentCurrentMa.clear()
+        lastChargingState = reading.charging
         val normalized = BatteryDiagnostics.normalizeCurrentMilliAmps(
             reading.currentMicroAmps,
             reading.charging
@@ -27,6 +29,7 @@ object BatteryTelemetryReader {
     @Synchronized
     fun resetSmoothing() {
         recentCurrentMa.clear()
+        lastChargingState = null
     }
 }
 

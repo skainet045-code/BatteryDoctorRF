@@ -167,6 +167,10 @@ class AppBackupManager(private val context: Context) {
                     }
                     else -> throw IllegalArgumentException("Неверный формат настройки.")
                 }
+                if (section == "doctor_akb_cable_tests" && key == "records_json") {
+                    require(values.get(key) is String) { "Неверный формат истории тестов кабеля." }
+                    CableTestBackupValidator.validate(values.getString(key))
+                }
             }
         }
 

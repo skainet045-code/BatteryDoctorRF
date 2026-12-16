@@ -157,6 +157,13 @@ class BatteryTelemetryManagerTest {
         assertEquals(-1362.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(-1362L, false)!!, 0.001)
         assertEquals(-21.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(-21L, false)!!, 0.001)
     }
+    @Test fun allPersistedCurrentUnitsAreAcceptedByBackupValidation() {
+        CurrentUnit.values().forEach { unit ->
+            assertTrue("Backup validator must accept ${unit.name}", BatteryTelemetryManager.isSupportedCurrentUnitName(unit.name))
+        }
+        assertFalse(BatteryTelemetryManager.isSupportedCurrentUnitName("UNKNOWN"))
+    }
+
     private fun sample(time: Long, percent: Int, counter: Long, current: Long,
         voltage: Int, status: Int, plugged: Int) = JSONObject()
         .put("recorded_at", time).put("percent", percent).put("temperature_c", 30.0)

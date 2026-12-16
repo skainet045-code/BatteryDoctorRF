@@ -551,10 +551,11 @@ internal fun readCurrentBattery(context: Context): BatteryReading? {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     val manager = context.getSystemService(BatteryManager::class.java) ?: return null
     val settings = BatteryAlertSettings.load(context)
-    return BatteryTelemetryReader.read(
-        manager, intent,
-        currentUnit = settings.currentUnit,
-        invertCurrentSign = settings.invertCurrentSign
+    return KernelAndBatteryReader.read(
+        context = context,
+        manager = manager,
+        intent = intent,
+        settings = settings
     )
 }
 

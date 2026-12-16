@@ -60,7 +60,13 @@ class BatteryInfoWidget : GlanceAppWidget() {
                 val details = buildString {
                     append(reading?.temperatureC?.let { "Температура: ${it} °C" } ?: "Температура: нет данных")
                     if (reading?.plugged == true) append("  ·  " + reading.chargerTypeLabel)
-                    reading?.currentMicroAmps?.let { append("  ·  Ток: ${it / 1000} мА") }
+                    reading?.normalizedCurrentMilliAmps?.let {
+                        append("  ·  Ток: ${String.format(java.util.Locale.getDefault(), "%+.0f", it)} мА")
+                    }
+                    reading?.powerWatts?.let { power ->
+                        val signedPower = if ((reading.normalizedCurrentMilliAmps ?: 0.0) < 0.0) -power else power
+                        append("  ·  ${String.format(java.util.Locale.getDefault(), "%+.1f", signedPower)} Вт")
+                    }
                 }
                 Text(
                     text = details,

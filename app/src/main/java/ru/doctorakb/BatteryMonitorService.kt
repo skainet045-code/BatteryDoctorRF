@@ -138,10 +138,11 @@ class BatteryMonitorService : Service() {
 
     private fun recordReading(intent: Intent) {
         val telemetrySettings = BatteryAlertSettings.load(applicationContext)
-        val reading = BatteryTelemetryReader.read(
-            batteryManager, intent,
-            currentUnit = telemetrySettings.currentUnit,
-            invertCurrentSign = telemetrySettings.invertCurrentSign
+        val reading = KernelAndBatteryReader.read(
+            context = applicationContext,
+            manager = batteryManager,
+            intent = intent,
+            settings = telemetrySettings
         )
         serviceScope.launch {
             try {

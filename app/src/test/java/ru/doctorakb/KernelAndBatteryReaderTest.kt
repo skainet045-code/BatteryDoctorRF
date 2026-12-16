@@ -106,7 +106,7 @@ class KernelAndBatteryReaderTest {
 
     @Test
     fun manualUnitsAndInversionRemainAvailable() {
-        assertEquals(2.636, BatteryTelemetryManager.toMilliAmps(2636L, CurrentUnit.DIVIDE_BY_TEN)!!, 0.001)
+        assertEquals(263.6, BatteryTelemetryManager.toMilliAmps(2636L, CurrentUnit.DIVIDE_BY_TEN)!!, 0.001)
         assertEquals(-2636.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(
             rawCurrent = 2636L,
             charging = true,

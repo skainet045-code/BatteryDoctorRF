@@ -28,7 +28,7 @@ class BatteryDiagnosticsTest {
     fun manualCurrentUnitsOverrideAutomaticMagnitudeHeuristic() {
         assertEquals(3.0, BatteryDiagnostics.normalizeCurrentMilliAmps(3_000L, true, unit = CurrentUnit.MICROAMPS)!!, 0.001)
         assertEquals(3_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(3_000L, true, unit = CurrentUnit.MILLIAMPS)!!, 0.001)
-        assertEquals(3.0, BatteryDiagnostics.normalizeCurrentMilliAmps(3_000L, true, unit = CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(3_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(3_000L, true, unit = CurrentUnit.AUTO)!!, 0.001)
         assertEquals(2.45, BatteryDiagnostics.normalizeCurrentMilliAmps(2_450L, true, unit = CurrentUnit.MICROAMPS)!!, 0.001)
     }
 

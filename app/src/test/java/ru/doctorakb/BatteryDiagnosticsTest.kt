@@ -12,6 +12,13 @@ class BatteryDiagnosticsTest {
     }
 
     @Test
+    fun interpretsSmallMagnitudeAsMilliAmpsAndLargeMagnitudeAsMicroAmps() {
+        assertEquals(3_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(3_000L, true)!!, 0.001)
+        assertEquals(-3_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(-3_000L, false)!!, 0.001)
+        assertEquals(2_450.0, BatteryDiagnostics.normalizeCurrentMilliAmps(2_450_000L, true)!!, 0.001)
+    }
+
+    @Test
     fun manualPolarityInversionIsAppliedAfterNormalization() {
         assertEquals(-1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, true, true)!!, 0.001)
         assertEquals(1_000.0, BatteryDiagnostics.normalizeCurrentMilliAmps(1_000_000L, false, true)!!, 0.001)

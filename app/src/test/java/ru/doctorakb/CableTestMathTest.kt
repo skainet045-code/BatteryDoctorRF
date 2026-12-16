@@ -39,8 +39,8 @@ class CableTestMathTest {
     }
 
     @Test
-    fun rejectsEmptyNamesAndInvalidResults() {
-        assertNull(CableTestMath.createRecord("  ", 1_000.0, 90, 30, 1L))
+    fun suppliesDefaultNameForEmptyNameAndRejectsInvalidResults() {
+        assertEquals("Замер от ", CableTestMath.createRecord("", 1_000.0, 90, 30, 1_765_000_000_000L)?.name?.take(9))
         assertNull(CableTestMath.createRecord("Cable", 0.0, 90, 30, 1L))
         assertNull(CableTestMath.createRecord("Cable", 1_000.0, 101, 30, 1L))
         assertEquals("Cable", CableTestMath.createRecord(" Cable ", 1_000.0, 90, 30, 1L)!!.name)

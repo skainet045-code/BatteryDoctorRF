@@ -9,9 +9,9 @@ import kotlin.math.roundToLong
  */
 object BatteryDiagnostics {
     /**
-     * Android CURRENT_NOW is specified in microamps. Some vendor kernels expose
-     * a value with the opposite polarity, so direction is normalized from the
-     * reported charging state and can be inverted explicitly by the user.
+     * Android documents CURRENT_NOW in microamps, while some OEM interfaces expose
+     * milliamp-sized magnitudes. Values below 10,000 are treated as mA; larger
+     * values are treated as µA. Polarity follows the reported battery status.
      */
     fun normalizeCurrentMilliAmps(
         currentMicroAmps: Long?,
@@ -19,7 +19,8 @@ object BatteryDiagnostics {
         invertSign: Boolean = false
     ): Double? {
         if (currentMicroAmps == null || currentMicroAmps == Long.MIN_VALUE) return null
-        val magnitude = abs(currentMicroAmps.toDouble()) / 1_000.0
+        val rawMagnitude = abs(currentMicroAmps.toDouble())
+        val magnitude = if (rawMagnitude >= 10_000.0) rawMagnitude / 1_000.0 else rawMagnitude
         if (!magnitude.isFinite()) return null
         val expected = if (charging) magnitude else -magnitude
         return if (invertSign) -expected else expected
@@ -28,7 +29,10 @@ object BatteryDiagnostics {
     fun averageCurrentMilliAmps(samplesMicroAmps: List<Long>): Double? {
         val valid = samplesMicroAmps.filter { it != Long.MIN_VALUE }
         if (valid.isEmpty()) return null
-        return valid.map { it.toDouble() / 1_000.0 }.average()
+        return valid.map { raw ->
+            val magnitude = abs(raw.toDouble())
+            if (magnitude >= 10_000.0) magnitude / 1_000.0 else magnitude
+        }.average()
     }
 
     /** Battery-side watts = mA × mV / 1,000,000. */

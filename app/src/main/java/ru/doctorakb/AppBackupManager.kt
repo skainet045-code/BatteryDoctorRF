@@ -217,6 +217,12 @@ class AppBackupManager(private val context: Context) {
                 }
             }
         }
+        if (settings.has("battery_manufacturer_profile")) {
+            val value = settings.get("battery_manufacturer_profile")
+            require(value is String && runCatching {
+                BatteryManufacturerProfile.valueOf(value)
+            }.isSuccess) { "Недопустимый профиль производителя батареи." }
+        }
         if (settings.has("design_capacity_mah")) {
             val value = settings.get("design_capacity_mah")
             require(value is Number && value.toDouble() % 1.0 == 0.0) {
@@ -228,7 +234,7 @@ class AppBackupManager(private val context: Context) {
         }
         if (settings.has("battery_current_unit")) {
             require(settings.get("battery_current_unit") is String &&
-                settings.getString("battery_current_unit") in listOf("AUTO", "MICROAMPS", "MILLIAMPS")) {
+                BatteryTelemetryManager.isSupportedCurrentUnitName(settings.getString("battery_current_unit"))) {
                 "Недопустимая единица измерения тока батареи."
             }
         }
@@ -240,7 +246,7 @@ class AppBackupManager(private val context: Context) {
         val booleanKeys = listOf(
             "alert_low_enabled", "alert_high_enabled", "alert_temp_enabled",
             "alert_full_enabled", "voice_alerts_enabled", "battery_dual_cell_enabled",
-            "monitoring_enabled"
+            "monitoring_enabled", "battery_alarm_screen_enabled"
         )
         booleanKeys.forEach { key ->
             if (settings.has(key)) require(settings.get(key) is Boolean) {

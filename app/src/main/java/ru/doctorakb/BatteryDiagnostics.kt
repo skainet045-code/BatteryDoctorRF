@@ -27,9 +27,11 @@ object BatteryDiagnostics {
 
     /** Battery-side watts = mA × mV / 1,000,000. */
     fun powerWatts(currentMilliAmps: Double?, voltageMilliVolts: Int?): Double? {
-        if (currentMilliAmps == null || voltageMilliVolts == null || voltageMilliVolts <= 0) return null
+        if (currentMilliAmps == null || !currentMilliAmps.isFinite() ||
+            abs(currentMilliAmps) < 1.0 || voltageMilliVolts == null || voltageMilliVolts <= 0
+        ) return null
         val watts = abs(currentMilliAmps) * voltageMilliVolts / 1_000_000.0
-        return watts.takeIf { it.isFinite() && it >= 0.0 }
+        return watts.takeIf { it.isFinite() && it > 0.0 }
     }
 
     fun effectiveCapacityMah(capacityMah: Double?, dualCell: Boolean): Double? {

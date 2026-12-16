@@ -133,11 +133,21 @@ class WidgetConfigureActivity : ComponentActivity() {
                             .putInt(alphaKey(widgetId), alpha.coerceIn(40, 255))
                             .apply()
                         lifecycleScope.launch {
-                            BatteryInfoWidget().updateAll(this@WidgetConfigureActivity)
-                            BatteryWideWidgetReceiver.requestUpdate(this@WidgetConfigureActivity)
+                            try {
+                                runCatching {
+                                    BatteryInfoWidget().updateAll(this@WidgetConfigureActivity)
+                                }
+                                runCatching {
+                                    BatteryWideWidgetReceiver.requestUpdate(this@WidgetConfigureActivity)
+                                }
+                            } finally {
+                                setResult(
+                                    RESULT_OK,
+                                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                                )
+                                finish()
+                            }
                         }
-                        setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
-                        finish()
                     },
                     onCancel = { finish() }
                 )

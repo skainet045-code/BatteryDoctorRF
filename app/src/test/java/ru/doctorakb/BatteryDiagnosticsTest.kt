@@ -66,6 +66,13 @@ class BatteryDiagnosticsTest {
     }
 
     @Test
+    fun zeroOrNearZeroCurrentDoesNotPretendToMeasureZeroWatts() {
+        assertNull(BatteryDiagnostics.powerWatts(0.0, 4_200))
+        assertNull(BatteryDiagnostics.powerWatts(0.5, 4_200))
+        assertEquals(0.0042, BatteryDiagnostics.powerWatts(1.0, 4_200)!!, 0.0001)
+    }
+
+    @Test
     fun dualCellModeDoublesOnlyAValidCapacity() {
         assertEquals(10_000.0, BatteryDiagnostics.effectiveCapacityMah(5_000.0, true)!!, 0.001)
         assertEquals(5_000.0, BatteryDiagnostics.effectiveCapacityMah(5_000.0, false)!!, 0.001)

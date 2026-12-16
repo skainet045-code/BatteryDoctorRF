@@ -69,9 +69,9 @@ private fun CableTestPanel(
     }
 
     if (showCableTests) {
-    Text("Тест кабеля и зарядного устройства", style = MaterialTheme.typography.titleLarge)
+    Text("Стабильность зарядки по данным АКБ", style = MaterialTheme.typography.titleLarge)
     Text(
-        "Измерение длится 30 секунд. Сравнивайте результаты на одном телефоне при одинаковом уровне заряда и температуре.",
+        "Измерение длится 30 секунд и оценивает только стабильность тока батареи. Это не проверка USB-кабеля или блока питания. Сравнивайте результаты на одном телефоне при одинаковом уровне заряда и температуре.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
@@ -149,6 +149,21 @@ private fun CableTestPanel(
                 }
             }
         }
+        BatteryHealthAndHistoryLogic.assessUsbAdapter(usbTesterRecords)?.let { assessment ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Проверка блока питания по USB-тестеру", fontWeight = FontWeight.SemiBold)
+                    Text(String.format(Locale.getDefault(), "Изменение напряжения: %.2f%% · диапазон: %.2f–%.2f В", assessment.voltageVariationPercent, assessment.minVoltageV, assessment.maxVoltageV), style = MaterialTheme.typography.titleMedium)
+                    Text(String.format(Locale.getDefault(), "Разброс нагрузки: %.2f А · точек: %d", assessment.currentRangeA, assessment.sampleCount))
+                    Text(assessment.verdict, fontWeight = FontWeight.SemiBold)
+                    Text("Оценка относится только к стабильности выхода адаптера в измеренном диапазоне нагрузки. Номинальная мощность, поддержка USB-PD/QC, нагрев и безопасность электрической изоляции этим тестом не подтверждаются.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        } ?: Text(
+            "Для оценки блока питания добавьте минимум три замера USB-тестером непосредственно на выходе адаптера, при разных уровнях нагрузки и в одном режиме напряжения. Измерения телефона для этого не подходят.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
         UsbTesterMeasurement.compare(usbTesterRecords)?.let { comparison ->
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

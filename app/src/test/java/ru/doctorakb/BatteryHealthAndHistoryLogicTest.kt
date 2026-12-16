@@ -97,6 +97,44 @@ class BatteryHealthAndHistoryLogicTest {
     }
 
     @Test
+    fun adapterAssessmentAcceptsStableOutputAcrossDifferentLoads() {
+        val base = 1_765_000_000_000L
+        val readings = listOf(
+            UsbTesterMeasurement.create("PD 30W", "direct meter", 5.05, 1.0, base, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!,
+            UsbTesterMeasurement.create("PD 30W", "direct meter", 5.00, 2.0, base + 60_000, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!,
+            UsbTesterMeasurement.create("PD 30W", "direct meter", 4.96, 3.0, base + 120_000, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!
+        )
+        val result = BatteryHealthAndHistoryLogic.assessUsbAdapter(readings)!!
+        assertEquals(3, result.sampleCount)
+        assertEquals(4.96, result.minVoltageV, 0.001)
+        assertEquals(5.05, result.maxVoltageV, 0.001)
+        assertEquals(2.0, result.currentRangeA, 0.001)
+        assertTrue(result.verdict.contains("Стабильное"))
+    }
+
+    @Test
+    fun adapterAssessmentFlagsLargeVoltageVariation() {
+        val base = 1_765_000_000_000L
+        val readings = listOf(
+            UsbTesterMeasurement.create("Adapter", "direct", 5.2, 1.0, base, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!,
+            UsbTesterMeasurement.create("Adapter", "direct", 4.9, 2.0, base + 1_000, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!,
+            UsbTesterMeasurement.create("Adapter", "direct", 4.6, 3.0, base + 2_000, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!
+        )
+        val result = BatteryHealthAndHistoryLogic.assessUsbAdapter(readings)!!
+        assertTrue(result.voltageVariationPercent > 5.0)
+        assertTrue(result.verdict.contains("нестабильность"))
+    }
+
+    @Test
+    fun adapterAssessmentRequiresThreeReadingsAndMeaningfulLoadRange() {
+        val base = 1_765_000_000_000L
+        val first = UsbTesterMeasurement.create("Adapter", "direct", 5.0, 1.0, base, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!
+        val second = UsbTesterMeasurement.create("Adapter", "direct", 5.0, 1.1, base + 1_000, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!
+        val third = UsbTesterMeasurement.create("Adapter", "direct", 5.0, 1.2, base + 2_000, measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT)!!
+        assertNull(BatteryHealthAndHistoryLogic.assessUsbAdapter(listOf(first, second)))
+        assertNull(BatteryHealthAndHistoryLogic.assessUsbAdapter(listOf(first, second, third)))
+    }
+    @Test
     fun usbAssessmentCalculatesVoltageDropWattsPercentAndVerdict() {
         val adapter = UsbTesterMeasurement.create(
             "Адаптер 20W", "Кабель C-C", 5.0, 2.0, 10_000L,

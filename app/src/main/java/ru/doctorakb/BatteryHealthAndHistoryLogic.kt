@@ -34,6 +34,15 @@ data class UsbCableLossAssessment(
     val verdict: String
 )
 
+data class UsbAdapterAssessment(
+    val sampleCount: Int,
+    val minVoltageV: Double,
+    val maxVoltageV: Double,
+    val voltageVariationPercent: Double,
+    val currentRangeA: Double,
+    val verdict: String
+)
+
 /** Pure, deterministic calculations for charging sessions and USB meter comparisons. */
 object BatteryHealthAndHistoryLogic {
     private const val FAST_CHARGE_WATTS = 12.0
@@ -123,6 +132,45 @@ object BatteryHealthAndHistoryLogic {
         return minutes.roundToLong().coerceAtLeast(1L)
     }
 
+    /**
+     * Evaluates adapter voltage regulation from external-meter readings at its output.
+     * Requires at least three readings across a meaningful load range in one voltage profile.
+     * Battery telemetry is deliberately not accepted as a USB-output measurement.
+     */
+    fun assessUsbAdapter(records: List<UsbTesterRecord>): UsbAdapterAssessment? {
+        val candidates = records.filter {
+            it.measurementPoint == UsbMeasurementPoint.ADAPTER_OUTPUT &&
+                it.currentA.isFinite() && it.currentA > 0.0 &&
+                it.voltageV.isFinite() && it.voltageV > 0.0
+        }
+        if (candidates.size < 3) return null
+        val groups = candidates.map { center ->
+            candidates.filter { sample ->
+                sample.adapterName.equals(center.adapterName, ignoreCase = true) &&
+                    abs(sample.recordedAt - center.recordedAt) <= 30 * 60 * 1_000L &&
+                    abs(sample.voltageV - center.voltageV) <= center.voltageV * 0.08
+            }
+        }
+        val group = groups.maxByOrNull { it.size } ?: return null
+        if (group.size < 3) return null
+        val currents = group.map { it.currentA }
+        val currentRange = (currents.maxOrNull() ?: return null) - (currents.minOrNull() ?: return null)
+        val maxCurrent = currents.maxOrNull() ?: return null
+        if (currentRange < maxOf(0.5, maxCurrent * 0.20)) return null
+        val voltages = group.map { it.voltageV }
+        val minVoltage = voltages.minOrNull() ?: return null
+        val maxVoltage = voltages.maxOrNull() ?: return null
+        val averageVoltage = voltages.average()
+        if (!averageVoltage.isFinite() || averageVoltage <= 0.0) return null
+        val variation = (maxVoltage - minVoltage) / averageVoltage * 100.0
+        if (!variation.isFinite()) return null
+        val verdict = when {
+            variation <= 3.0 -> "Стабильное выходное напряжение в проверенном диапазоне нагрузки"
+            variation <= 5.0 -> "Заметное изменение напряжения — проверьте блок и повторите тест"
+            else -> "Сильная просадка или нестабильность — проверьте блок питания"
+        }
+        return UsbAdapterAssessment(group.size, minVoltage, maxVoltage, variation, currentRange, verdict)
+    }
     /** Only returns an assessment when two USB meter records form a valid same-setup pair. */
     fun assessUsbCable(records: List<UsbTesterRecord>): UsbCableLossAssessment? {
         val comparison = UsbTesterMeasurement.compare(records) ?: return null

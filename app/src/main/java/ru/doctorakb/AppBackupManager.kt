@@ -137,7 +137,17 @@ class AppBackupManager(private val context: Context) {
     private fun validatePreferences(root: JSONObject) {
         require(root.keys().asSequence().all { it in PREFERENCE_FILES }) { "В резервной копии найдены неизвестные разделы." }
         PREFERENCE_FILES.forEach { section ->
-            require((root.optJSONObject(section) ?: JSONObject()).length() <= 1000)
+            val values = root.optJSONObject(section) ?: JSONObject()
+            require(values.length() <= 1000)
+            values.keys().forEach { key ->
+                when (val value = values.get(key)) {
+                    JSONObject.NULL, is String, is Boolean, is Number -> Unit
+                    is JSONArray -> require((0 until value.length()).all { value.opt(it) is String }) {
+                        "Неверный формат списка настроек."
+                    }
+                    else -> throw IllegalArgumentException("Неверный формат настройки.")
+                }
+            }
         }
         val settings = root.optJSONObject("doctor_akb_settings") ?: JSONObject()
         require(settings.optInt("alert_low_percent", 20) in 5..50)
@@ -165,7 +175,7 @@ class AppBackupManager(private val context: Context) {
                     is Int -> editor.putInt(key, value)
                     is Long -> editor.putLong(key, value)
                     is Double -> editor.putFloat(key, value.toFloat())
-                    is JSONArray -> editor.putString(key, value.toString())
+                    is JSONArray -> editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
                 }
             }
             if (name == "doctor_akb_settings") editor.putBoolean("monitoring_enabled", false)

@@ -10,11 +10,13 @@ class CableTestMathTest {
         assertNull(CableTestMath.evaluate(listOf(900.0, 1_000.0, 1_100.0), minimumSamples = 4))
         val result = CableTestMath.evaluate(
             listOf(900.0, 1_000.0, 1_100.0, 1_000.0),
-            minimumSamples = 4
+            minimumSamples = 4,
+            samplesPowerWatts = listOf(8.0, 9.0, 10.0, 11.0)
         )!!
         assertEquals(1_000.0, result.averageCurrentMa, 0.001)
         assertEquals(80, result.stabilityPercent)
         assertEquals(4, result.sampleCount)
+        assertEquals(9.5, result.averagePowerWatts!!, 0.001)
     }
 
     @Test
@@ -39,10 +41,35 @@ class CableTestMathTest {
     }
 
     @Test
-    fun rejectsEmptyNamesAndInvalidResults() {
-        assertNull(CableTestMath.createRecord("  ", 1_000.0, 90, 30, 1L))
+    fun createsFallbackNameAndRetainsBatterySnapshotWhenNameIsEmpty() {
+        val record = CableTestMath.createRecord(
+            name = " ",
+            averageCurrentMa = 1_800.0,
+            stabilityPercent = 95,
+            sampleCount = 30,
+            recordedAt = 1_700_000_000_000L,
+            averagePowerWatts = 7.2,
+            batteryPercent = 63,
+            batteryTemperatureC = 32.5f
+        )!!
+        assertEquals(true, record.name.startsWith("Замер от "))
+        assertEquals(7.2, record.averagePowerWatts!!, 0.001)
+        assertEquals(63, record.batteryPercent)
+        assertEquals(32.5f, record.batteryTemperatureC!!, 0.001f)
+    }
+
+    @Test
+    fun rejectsInvalidMeasurementValues() {
         assertNull(CableTestMath.createRecord("Cable", 0.0, 90, 30, 1L))
         assertNull(CableTestMath.createRecord("Cable", 1_000.0, 101, 30, 1L))
-        assertEquals("Cable", CableTestMath.createRecord(" Cable ", 1_000.0, 90, 30, 1L)!!.name)
+        assertNull(CableTestMath.createRecord("Cable", 1_000.0, 90, 30, 1L, averagePowerWatts = -1.0))
+    }
+
+    @Test
+    fun keepsUserProvidedName() {
+        assertEquals(
+            "Cable",
+            CableTestMath.createRecord(" Cable ", 1_000.0, 90, 30, 1L)!!.name
+        )
     }
 }

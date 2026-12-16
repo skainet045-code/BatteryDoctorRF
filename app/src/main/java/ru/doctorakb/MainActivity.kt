@@ -431,6 +431,15 @@ private fun ChargeScreen(
         reading?.powerWatts?.let { String.format(Locale.getDefault(), "%.2f Вт", it) }
             ?: "Нет достоверного показания"
     )
+    if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
+        reading.normalizedCurrentMilliAmps == null
+    ) {
+        Text(
+            "Контроллер АКБ не передаёт ток в режиме разряда — подключите зарядное устройство.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+    }
     val minutesTo80 = BatteryDiagnostics.minutesToTarget(percent, 80, estimatedCapacityMah, currentMa)
     val minutesTo100 = BatteryDiagnostics.minutesToTarget(percent, 100, estimatedCapacityMah, currentMa)
     InfoCard("До 80%", minutesTo80?.let(::formatDuration) ?: "Недостаточно данных для прогноза")

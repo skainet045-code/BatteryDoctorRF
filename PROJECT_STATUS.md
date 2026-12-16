@@ -373,3 +373,15 @@
 
 ## Стабилизация OLED getter в Kotlin — 2026-12-17
 - Вычисляемый getter `signedPowerWatts` считывается один раз в локальное `signedPower` перед ветвлением OLED-экрана; это исключает повторное обращение к custom getter в smart-cast контексте.
+
+
+## Итог комплексного обновления — CI №144 — 2026-12-17
+- Проверенный кодовый коммит: `744079ba56790d8adedc3bb50579dff0779fb1c4`.
+- Полный GitHub Actions workflow завершился успешно: [run #144](https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/49911159634). Оба job успешны: проверка дерева проекта; Debug + `:app:testDebugUnitTest` + `:app:lintDebug` + Release + подготовка и загрузка APK/отчётов.
+- Артефакт: `doctor-akb-apks-144`, 29 599 254 байта, artifact ID `17051966200`, срок хранения до 2027-01-15.
+- Все шесть запрошенных файлов созданы; в них нет `TODO`, `FIXME` или `NotImplementedError`. Существующие экраны/сервис/хранилище расширены без дублирующих систем; SQLite schema 2 и JSON backup v1 сохранены.
+- Реализованные области: hybrid sysfs + BatteryManager reader, OEM profiles, AUTO/ручные единицы/инверсия, migration v1, current graph/extrema/ETA, capacity health estimate, USB compare, compact history, battery optimization, PiP/OLED, alarm activity/notification, foreground actions, 2 widgets and per-widget opacity settings.
+- Отдельные UI/notification/alarm/widget acceptance tests (Compose presentation/model tests, alarm transition state, notification formatting and widget-preference mapping) остаются хорошим следующим качественным улучшением; существующая логика/экраны прошли компиляцию и CI.
+- Физическая проверка Samsung Galaxy A15, USB-тестера, PiP/OLED burn-in, Android 13+ permission-denial flow, Android 14+ full-screen intent fallback и OEM background limits НЕ выполнялась — физическое устройство в CI-среде недоступно. Не выпускать релиз до прохождения `docs/PHYSICAL_VALIDATION_SAMSUNG_A15_USB_TESTER.md`.
+- PR #4 остаётся открытым, merge/release не выполнялись.
+- Следующий шаг: провести физический validation checklist на Samsung A15 и подключённом USB-тестере; затем исправить аппаратно-зависимые замечания и повторить полный CI.

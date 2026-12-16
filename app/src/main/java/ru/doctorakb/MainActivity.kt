@@ -62,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -139,7 +141,8 @@ private enum class Screen(val title: String) {
 private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () -> Unit, onEnterNightClock: () -> Unit, onExitNightClock: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(Screen.CHARGE) }
-    var reading by remember { mutableStateOf(readCurrentBattery(context)) }
+    var reading by remember { mutableStateOf<BatteryReading?>(null) }
+    val screenScope = rememberCoroutineScope()
     var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
     var idleSessions by remember { mutableStateOf(emptyList<IdleDrainSession>()) }
     var estimatedCapacity by remember { mutableStateOf<BatteryHealthEstimate?>(null) }
@@ -188,7 +191,9 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         settings = next
         next.save(context)
         // Apply OEM current-unit and polarity changes to every visible surface immediately.
-        reading = readCurrentBattery(context)
+        screenScope.launch {
+            reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
+        }
     }
 
     fun startMonitoringService() {
@@ -252,7 +257,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             }
         }
         while (true) {
-            reading = readCurrentBattery(context)
+            reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
             val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
             val data = withContext(Dispatchers.IO) {
                 BatteryStore(context).use { store ->

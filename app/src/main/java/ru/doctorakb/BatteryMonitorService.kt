@@ -147,15 +147,18 @@ class BatteryMonitorService : Service() {
     }
 
     private fun recordReading(intent: Intent) {
-        val telemetrySettings = BatteryAlertSettings.load(applicationContext)
-        val reading = KernelAndBatteryReader.read(
-            context = applicationContext,
-            manager = batteryManager,
-            intent = intent,
-            settings = telemetrySettings
-        )
+        // BatteryManager and optional sysfs reads may involve binder and filesystem I/O.
+        // Keep them off the main thread used by broadcast receivers.
+        val batteryIntent = Intent(intent)
         serviceScope.launch {
             try {
+                val telemetrySettings = BatteryAlertSettings.load(applicationContext)
+                val reading = KernelAndBatteryReader.read(
+                    context = applicationContext,
+                    manager = batteryManager,
+                    intent = batteryIntent,
+                    settings = telemetrySettings
+                )
                 sampleMutex.withLock {
                     store.record(reading)
                     idleDrainTracker.record(reading, screenOff)

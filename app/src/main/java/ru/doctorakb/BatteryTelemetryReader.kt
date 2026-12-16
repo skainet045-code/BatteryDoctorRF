@@ -13,6 +13,8 @@ import java.util.ArrayDeque
 object BatteryTelemetryReader {
     private val recentCurrentMa = ArrayDeque<Double>(5)
     private var lastChargingState: Boolean? = null
+    private var lastCurrentUnit: CurrentUnit? = null
+    private var lastInvertCurrentSign: Boolean? = null
 
     fun read(
         manager: BatteryManager,
@@ -26,8 +28,13 @@ object BatteryTelemetryReader {
 
     @Synchronized
     fun smooth(reading: BatteryReading): BatteryReading {
-        if (lastChargingState != null && lastChargingState != reading.charging) recentCurrentMa.clear()
+        if ((lastChargingState != null && lastChargingState != reading.charging) ||
+            (lastCurrentUnit != null && lastCurrentUnit != reading.currentUnit) ||
+            (lastInvertCurrentSign != null && lastInvertCurrentSign != reading.invertCurrentSign)
+        ) recentCurrentMa.clear()
         lastChargingState = reading.charging
+        lastCurrentUnit = reading.currentUnit
+        lastInvertCurrentSign = reading.invertCurrentSign
         val normalized = BatteryDiagnostics.normalizeCurrentMilliAmps(
             reading.currentMicroAmps,
             reading.charging,
@@ -44,6 +51,8 @@ object BatteryTelemetryReader {
     fun resetSmoothing() {
         recentCurrentMa.clear()
         lastChargingState = null
+        lastCurrentUnit = null
+        lastInvertCurrentSign = null
     }
 }
 

@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -180,6 +181,8 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     fun saveSettings(next: BatteryAlertSettings) {
         settings = next
         next.save(context)
+        // Apply OEM current-unit and polarity changes to every visible surface immediately.
+        reading = readCurrentBattery(context)
     }
 
     fun startMonitoringService() {
@@ -361,47 +364,27 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
 private fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
     val percent = reading?.percent?.let { "$it%" } ?: "—"
     val temperature = reading?.temperatureC
-        ?.let { String.format(Locale.getDefault(), "%.1f°", it) } ?: "—"
+        ?.let { String.format(Locale.getDefault(), "%.1f°C", it) } ?: "—"
     val power = reading?.powerWatts
         ?.let { String.format(Locale.getDefault(), "%.1f Вт", it) } ?: "—"
-    val status = when {
-        reading == null -> "Нет данных от системы"
-        reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Заряжен"
-        reading.charging -> "Заряжается"
-        reading.plugged -> "Питание подключено"
-        else -> "Разряжается"
-    }
-
     Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxSize().background(Color.Black)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("ЗАРЯД", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text(percent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+        @Composable
+        fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.Center) {
+                Text(label, fontSize = 10.sp, color = Color.LightGray,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("ТЕМПЕРАТУРА", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text(temperature, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("МОЩНОСТЬ АКБ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text(power, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        }
+        Metric("Заряд", percent, Modifier.weight(1f))
+        Metric("Темп.", temperature, Modifier.weight(1f))
+        Metric("Мощность", power, Modifier.weight(1.15f))
     }
 }
 
@@ -482,12 +465,29 @@ private fun HealthScreen(
     val effectiveDesignCapacity = BatteryDiagnostics.effectiveCapacityMah(designCapacityText.toIntOrNull()?.toDouble(), dualCellEnabled)?.toInt()
     val health = BatterySessionMath.healthPercent(effectiveEstimatedCapacity, effectiveDesignCapacity)
     Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
-    InfoCard(
-        "Оценка доступной ёмкости",
-        effectiveEstimatedCapacity?.let { it.toInt().toString() + " мА·ч" }
-            ?: "Недостаточно данных: нужны минимум три зарядные сессии со счётчиком заряда"
-    )
-    InfoCard("Оценка относительно проектной ёмкости", health?.toString()?.plus("%") ?: "Пока не рассчитана")
+    val qualifiedSessions = sessions.count { it.estimatedCapacityMah != null }.coerceAtMost(3)
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Состояние и ресурс АКБ", style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold)
+            Text(
+                effectiveEstimatedCapacity?.let { "Оценка доступной ёмкости: ${it.toInt()} мА·ч" }
+                    ?: "Оценка доступной ёмкости пока недоступна",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                health?.let { "Относительная проектная ёмкость: $it%" }
+                    ?: "Процент ресурса появится после накопления достаточных данных",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text("Сессий с оценкой ёмкости: $qualifiedSessions из 3",
+                style = MaterialTheme.typography.labelMedium)
+            LinearProgressIndicator(
+                progress = { qualifiedSessions / 3f },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
     AlertSwitch(
         title = "Двухъячеечная батарея (×2)",
         checked = dualCellEnabled,
@@ -981,8 +981,16 @@ private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modif
     BackHandler(onBack = onExit)
     DisposableEffect(context) {
         val activity = context as? Activity
-        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        val window = activity?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val controller = window?.let { androidx.core.view.WindowInsetsControllerCompat(it, it.decorView) }
+        controller?.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
     }
     LaunchedEffect(Unit) {
         var seconds = 0
@@ -999,6 +1007,20 @@ private fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modif
             Text(clockText, color = Color(0xFF477A58), fontSize = 76.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
             Text("АКБ " + (reading?.percent?.let { "$it%" } ?: "—"), color = Color(0xFF355C43), style = MaterialTheme.typography.titleLarge)
             Text(reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "— °C", color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge)
+            val status = when {
+                reading == null -> "Нет данных о зарядке"
+                reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Заряжен"
+                reading.charging -> "Заряжается"
+                reading.plugged -> "Питание подключено"
+                else -> "Разряд"
+            }
+            Text(status, color = Color(0xFF355C43), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                reading?.powerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", if (reading.charging) it else -it) }
+                    ?: reading?.normalizedCurrentMilliAmps?.let { String.format(Locale.getDefault(), "%+.0f мА", it) }
+                    ?: "Мощность / ток: нет данных",
+                color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge
+            )
             Text("Коснитесь экрана, чтобы выйти", color = Color(0xFF294633), style = MaterialTheme.typography.bodySmall)
         }
     }

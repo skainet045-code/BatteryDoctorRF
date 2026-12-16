@@ -75,7 +75,12 @@ data class BatteryReading(
                 batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
                     .takeIf { it != Int.MIN_VALUE }?.toLong()
             }
-            val current = currentNow ?: currentAverage ?: Long.MIN_VALUE
+            // CURRENT_NOW may be stale/zero on some Samsung fuel gauges during discharge.
+            // Prefer CURRENT_AVERAGE when NOW is unavailable or effectively zero.
+            fun usable(value: Long?): Long? = value?.takeIf {
+                it != Long.MIN_VALUE && it != Int.MIN_VALUE.toLong() && kotlin.math.abs(it.toDouble()) > 1.0
+            }
+            val current = usable(currentNow) ?: usable(currentAverage) ?: Long.MIN_VALUE
             val chargeCounterLong = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
             val chargeCounter = if (chargeCounterLong != Long.MIN_VALUE) chargeCounterLong else batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).toLong()
             val plugType = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)

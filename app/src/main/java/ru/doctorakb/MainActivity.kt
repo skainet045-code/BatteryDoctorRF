@@ -430,7 +430,7 @@ private fun ChargeScreen(
     InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%.0f мА", it) } ?: "Нет данных")
     InfoCard(
         "Мощность на стороне АКБ",
-        reading?.powerWatts?.let { String.format(Locale.getDefault(), "%.2f Вт", it) }
+        reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
             ?: "Нет достоверного показания"
     )
     if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&

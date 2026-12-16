@@ -34,6 +34,17 @@ object BatteryDiagnostics {
         return watts.takeIf { it.isFinite() && it > 0.0 }
     }
 
+    /** Signed battery-side power; positive on charge, negative on discharge. */
+    fun signedPowerWatts(currentMilliAmps: Double?, voltageMilliVolts: Int?): Double? {
+        val magnitude = powerWatts(currentMilliAmps, voltageMilliVolts) ?: return null
+        val current = currentMilliAmps ?: return null
+        return when {
+            current > 0.0 -> magnitude
+            current < 0.0 -> -magnitude
+            else -> null
+        }
+    }
+
     fun effectiveCapacityMah(capacityMah: Double?, dualCell: Boolean): Double? {
         if (capacityMah == null || !capacityMah.isFinite() || capacityMah <= 0.0) return null
         return if (dualCell) capacityMah * 2.0 else capacityMah

@@ -93,8 +93,8 @@ internal fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
     val percent = reading?.percent?.let { "$it%" } ?: "—"
     val temperature = reading?.temperatureC
         ?.let { String.format(Locale.getDefault(), "%.1f°C", it) } ?: "—"
-    val power = reading?.powerWatts
-        ?.let { String.format(Locale.getDefault(), "%.1f Вт", it) } ?: "—"
+    val power = reading?.signedPowerWatts
+        ?.let { String.format(Locale.getDefault(), "%+.1f Вт", it) } ?: "—"
     Row(
         modifier = Modifier.fillMaxSize().background(Color.Black)
             .padding(horizontal = 10.dp, vertical = 6.dp),

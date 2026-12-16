@@ -48,6 +48,9 @@ data class BatteryReading(
     val powerWatts: Double?
         get() = BatteryDiagnostics.powerWatts(normalizedCurrentMilliAmps, voltageMilliVolts)
 
+    val signedPowerWatts: Double?
+        get() = BatteryDiagnostics.signedPowerWatts(normalizedCurrentMilliAmps, voltageMilliVolts)
+
     val chargerTypeLabel: String
         get() = when (plugType) {
             BatteryManager.BATTERY_PLUGGED_AC -> "Сетевой адаптер"

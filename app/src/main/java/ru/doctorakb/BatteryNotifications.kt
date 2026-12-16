@@ -91,7 +91,7 @@ object BatteryNotifications {
             BatteryHealthAndHistoryLogic.minutesRemaining(it.chargeCounterMicroAh, dischargeAverage)
         }
         val percent = reading?.percent?.let { "$it%" } ?: "Заряд —"
-        val watts = reading?.powerWatts?.takeIf { it.isFinite() }?.let {
+        val watts = reading?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
             String.format(java.util.Locale.getDefault(), "%+.1f Вт", it)
         }
         val kind = reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it) }

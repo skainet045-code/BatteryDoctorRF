@@ -73,6 +73,14 @@ class BatteryDiagnosticsTest {
     }
 
     @Test
+    fun signedPowerUsesCurrentDirectionAndRejectsZeroSensorValue() {
+        assertEquals(11.218344, BatteryDiagnostics.signedPowerWatts(2_636.0, 4_256)!!, 0.001)
+        assertEquals(-1.391385, BatteryDiagnostics.signedPowerWatts(-327.0, 4_255)!!, 0.001)
+        assertNull(BatteryDiagnostics.signedPowerWatts(0.0, 4_255))
+        assertNull(BatteryDiagnostics.signedPowerWatts(null, 4_255))
+    }
+
+    @Test
     fun dualCellModeDoublesOnlyAValidCapacity() {
         assertEquals(10_000.0, BatteryDiagnostics.effectiveCapacityMah(5_000.0, true)!!, 0.001)
         assertEquals(5_000.0, BatteryDiagnostics.effectiveCapacityMah(5_000.0, false)!!, 0.001)

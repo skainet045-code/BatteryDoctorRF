@@ -5,8 +5,6 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
 
 /** Explicit user-triggered, local-only JSON backup and validated restore. */
 class AppBackupManager(private val context: Context) {
@@ -30,25 +28,21 @@ class AppBackupManager(private val context: Context) {
 
     fun importJson(raw: String) {
         validateBackup(raw)
-        val journal = restoreJournalFile()
-        writeJournalAtomically(journal, exportJson())
+        val journal = BackupRestoreJournal(context.filesDir)
+        journal.prepare(exportJson())
         try {
             applyBackup(raw)
-            check(journal.delete() || !journal.exists()) { "Не удалось завершить импорт резервной копии." }
+            journal.clear()
         } catch (failure: Exception) {
             // Keep the journal if rollback fails; startup recovery will retry it.
-            runCatching { applyBackup(journal.readText(Charsets.UTF_8)) }
-                .onSuccess { journal.delete() }
+            runCatching { journal.recover(::applyBackup) }
             throw failure
         }
     }
 
     /** Call before opening app stores or starting services. */
     fun recoverInterruptedImport() {
-        val journal = restoreJournalFile()
-        if (!journal.exists()) return
-        applyBackup(journal.readText(Charsets.UTF_8))
-        check(journal.delete() || !journal.exists()) { "Не удалось очистить журнал восстановления." }
+        BackupRestoreJournal(context.filesDir).recover(::applyBackup)
     }
 
     private fun validateBackup(raw: String) {
@@ -87,21 +81,6 @@ class AppBackupManager(private val context: Context) {
             store.close()
         }
         restorePreferences(preferences)
-    }
-
-    private fun restoreJournalFile() = File(context.filesDir, RESTORE_JOURNAL_NAME)
-
-    private fun writeJournalAtomically(destination: File, contents: String) {
-        val temporary = File(context.filesDir, "$RESTORE_JOURNAL_NAME.tmp")
-        try {
-            FileOutputStream(temporary).use { output ->
-                output.write(contents.toByteArray(Charsets.UTF_8))
-                output.fd.sync()
-            }
-            check(temporary.renameTo(destination)) { "Не удалось подготовить безопасное восстановление." }
-        } finally {
-            if (temporary.exists()) temporary.delete()
-        }
     }
 
     private fun exportTable(db: SQLiteDatabase, table: String, columns: List<String>, limit: Int): JSONArray {
@@ -287,7 +266,6 @@ class AppBackupManager(private val context: Context) {
         private const val MAX_SAMPLES = 20_000
         private const val MAX_SESSIONS = 2_000
         private const val MAX_BACKUP_CHARS = 20_000_000
-        private const val RESTORE_JOURNAL_NAME = "backup-restore-journal.json"
         private val PREFERENCE_FILES = listOf(
             "doctor_akb_settings", "doctor_akb_cable_tests", "doctor_akb_idle_drain"
         )

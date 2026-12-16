@@ -131,7 +131,7 @@ object KernelAndBatteryReader {
         // -1 is commonly used by vendor nodes as an unavailable sentinel.
         val temperatureRaw = readLong(temperaturePaths)?.takeIf { it != -1L }
         val temperatureC = temperatureRaw?.let { raw ->
-            val converted = if (abs(raw) > 100L) raw / 10.0 else raw.toDouble()
+            val converted = if (raw < 0L || raw > 100L) raw / 10.0 else raw.toDouble()
             converted.takeIf { it in -30.0..100.0 }?.toFloat()
         }
         fun capacityMah(paths: List<String>): Int? = readLong(paths)?.let { raw ->

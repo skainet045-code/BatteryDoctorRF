@@ -8,36 +8,18 @@ import kotlin.math.roundToLong
  * They deliberately do not claim to measure power at the USB connector.
  */
 object BatteryDiagnostics {
-    /**
-     * Android documents CURRENT_NOW in microamps, while some OEM interfaces expose
-     * milliamp-sized magnitudes. Values below 10,000 are treated as mA; larger
-     * values are treated as µA. Polarity follows the reported battery status.
-     */
     fun normalizeCurrentMilliAmps(
         currentMicroAmps: Long?,
         charging: Boolean,
         invertSign: Boolean = false,
         unit: CurrentUnit = CurrentUnit.AUTO
-    ): Double? {
-        if (currentMicroAmps == null || currentMicroAmps == Long.MIN_VALUE) return null
-        val rawMagnitude = abs(currentMicroAmps.toDouble())
-        val magnitude = when (unit) {
-            CurrentUnit.AUTO -> if (rawMagnitude >= 10_000.0) rawMagnitude / 1_000.0 else rawMagnitude
-            CurrentUnit.MICROAMPS -> rawMagnitude / 1_000.0
-            CurrentUnit.MILLIAMPS -> rawMagnitude
-        }
-        if (!magnitude.isFinite()) return null
-        val expected = if (charging) magnitude else -magnitude
-        return if (invertSign) -expected else expected
-    }
+    ): Double? = BatteryTelemetryManager.normalizeCurrentMilliAmps(
+        currentMicroAmps, charging, invertSign, unit
+    )
 
     fun averageCurrentMilliAmps(samplesMicroAmps: List<Long>): Double? {
-        val valid = samplesMicroAmps.filter { it != Long.MIN_VALUE }
-        if (valid.isEmpty()) return null
-        return valid.map { raw ->
-            val magnitude = abs(raw.toDouble())
-            if (magnitude >= 10_000.0) magnitude / 1_000.0 else magnitude
-        }.average()
+        val values = samplesMicroAmps.mapNotNull { BatteryTelemetryManager.toMilliAmps(it, CurrentUnit.AUTO) }
+        return values.takeIf { it.isNotEmpty() }?.map { kotlin.math.abs(it) }?.average()
     }
 
     /** Battery-side watts = mA × mV / 1,000,000. */

@@ -110,7 +110,7 @@ class BatteryStore(context: Context) :
                         putNullableLong("start_counter_uah", reading.chargeCounterMicroAh)
                         putNullableLong("last_counter_uah", reading.chargeCounterMicroAh)
                         putNullableFloat("max_temperature_c", reading.temperatureC)
-                        putNullableLong("peak_power_mw", reading.powerMilliWatts)
+                        putNullableLong("peak_power_mw", reading.chargingPowerMilliWatts)
                     })
                 } else {
                     val values = ContentValues().apply {
@@ -118,7 +118,7 @@ class BatteryStore(context: Context) :
                         reading.chargeCounterMicroAh?.let { put("last_counter_uah", it) }
                         val maxTemp = listOfNotNull(active.maxTemperatureC, reading.temperatureC).maxOrNull()
                         maxTemp?.let { put("max_temperature_c", it.toDouble()) }
-                        val peakPower = listOfNotNull(active.peakPowerMilliWatts, reading.powerMilliWatts).maxOrNull()
+                        val peakPower = listOfNotNull(active.peakPowerMilliWatts, reading.chargingPowerMilliWatts).maxOrNull()
                         peakPower?.let { put("peak_power_mw", it) }
                     }
                     db.update("charge_sessions", values, "id = ?", arrayOf(active.id.toString()))
@@ -130,8 +130,6 @@ class BatteryStore(context: Context) :
                     putNullableLong("end_counter_uah", reading.chargeCounterMicroAh ?: active.lastCounterMicroAh)
                     val maxTemp = listOfNotNull(active.maxTemperatureC, reading.temperatureC).maxOrNull()
                     maxTemp?.let { put("max_temperature_c", it.toDouble()) }
-                    val peakPower = listOfNotNull(active.peakPowerMilliWatts, reading.powerMilliWatts).maxOrNull()
-                    peakPower?.let { put("peak_power_mw", it) }
                 }
                 db.update("charge_sessions", values, "id = ?", arrayOf(active.id.toString()))
             }
@@ -176,15 +174,20 @@ class BatteryStore(context: Context) :
      * Returns an estimate only after at least three completed, usable sessions.
      * This intentionally avoids presenting a single noisy charge as battery health.
      */
-    fun estimatedCapacityMah(): Double? {
-        val estimates = recentSessions(200)
-            .mapNotNull { it.estimatedCapacityMah }
-            .filter { it.isFinite() && it > 0.0 }
-            .sorted()
-        if (estimates.size < MIN_CAPACITY_SESSIONS) return null
-
-        val trimmed = if (estimates.size >= 5) estimates.drop(1).dropLast(1) else estimates
-        return trimmed.average()
+    fun estimatedCapacityMah(currentReading: BatteryReading? = null): BatteryHealthEstimate? {
+        val sessionSamples = recentSessions(200).map { session ->
+            BatteryChargeSessionSample(
+                startPercent = session.startPercent,
+                endPercent = session.endPercent,
+                startCounterMicroAh = session.startChargeCounterMicroAh,
+                endCounterMicroAh = session.endChargeCounterMicroAh
+            )
+        }
+        return BatteryHealthCalculator.estimate(
+            sessions = sessionSamples,
+            currentChargeCounterMicroAh = currentReading?.chargeCounterMicroAh,
+            currentPercent = currentReading?.percent
+        )
     }
 
     private fun findOpenSession(db: SQLiteDatabase): OpenSession? =

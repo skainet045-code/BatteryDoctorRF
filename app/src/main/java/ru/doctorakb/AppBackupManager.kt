@@ -58,7 +58,7 @@ class AppBackupManager(private val context: Context) {
 
     private fun applyBackup(raw: String) {
         validateBackup(raw)
-        val root = JSONObject(raw)
+        val root = BatteryTelemetryManager.migrateBackup(JSONObject(raw))
         val database = root.getJSONObject("database")
         val samples = database.getJSONArray("batterySamples")
         val sessions = database.getJSONArray("chargeSessions")
@@ -224,6 +224,17 @@ class AppBackupManager(private val context: Context) {
             }
             require(value.toInt() == 0 || value.toInt() in 500..20_000) {
                 "Проектная ёмкость должна быть от 500 до 20 000 мА·ч."
+            }
+        }
+        if (settings.has("battery_current_unit")) {
+            require(settings.get("battery_current_unit") is String &&
+                settings.getString("battery_current_unit") in listOf("AUTO", "MICROAMPS", "MILLIAMPS")) {
+                "Недопустимая единица измерения тока батареи."
+            }
+        }
+        listOf("battery_current_sign_inverted", "battery_current_migration_v2").forEach { key ->
+            if (settings.has(key)) require(settings.get(key) is Boolean) {
+                "Недопустимый тип настройки $key."
             }
         }
         val booleanKeys = listOf(

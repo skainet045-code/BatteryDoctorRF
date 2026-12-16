@@ -1,0 +1,66 @@
+package ru.doctorakb
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class BatteryTelemetryManagerTest {
+    @Test fun autoUsesMilliAmpsThroughFifteenThousand() {
+        assertEquals(2636.0, BatteryTelemetryManager.toMilliAmps(2636L, CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(-1362.0, BatteryTelemetryManager.toMilliAmps(-1362L, CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(15000.0, BatteryTelemetryManager.toMilliAmps(15000L, CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(15.001, BatteryTelemetryManager.toMilliAmps(15001L, CurrentUnit.AUTO)!!, 0.001)
+        assertEquals(-450.0, BatteryTelemetryManager.toMilliAmps(-450000L, CurrentUnit.AUTO)!!, 0.001)
+    }
+    @Test fun explicitUnitOverridesAutoDetection() {
+        assertEquals(2.636, BatteryTelemetryManager.toMilliAmps(2636L, CurrentUnit.MICROAMPS)!!, 0.001)
+        assertEquals(2636.0, BatteryTelemetryManager.toMilliAmps(2636L, CurrentUnit.MILLIAMPS)!!, 0.001)
+    }
+    @Test fun chargingPowerRejectsNegativeTransitionAndNonChargingStatus() {
+        assertNull(BatteryTelemetryManager.chargingPowerMilliWatts(-900L, 2, CurrentUnit.AUTO, 4255))
+        assertNull(BatteryTelemetryManager.chargingPowerMilliWatts(900L, 3, CurrentUnit.AUTO, 4255))
+        assertEquals(3829L, BatteryTelemetryManager.chargingPowerMilliWatts(900L, 2, CurrentUnit.AUTO, 4255))
+        assertEquals(3829L, BatteryTelemetryManager.chargingPowerMilliWatts(900000L, 2, CurrentUnit.AUTO, 4255))
+    }
+    @Test fun backupMigrationCorrectsSamsungMilliampHistoryAndDerivedValues() {
+        val samples = JSONArray()
+            .put(sample(1_000L, 69, 2_792_000L, 2_636L, 4_255, 2, 1))
+            .put(sample(2_000L, 70, 2_830_000L, -120L, 4_255, 2, 1))
+            .put(sample(3_000L, 95, 3_800_000L, -1_362L, 4_255, 3, 0))
+        val cableRecords = JSONArray().put(JSONObject()
+            .put("name", "Кабель").put("averageCurrentMa", 2.6)
+            .put("stabilityPercent", 90).put("sampleCount", 20)
+            .put("recordedAt", 2_000L).put("averagePowerWatts", 0.011))
+        val root = JSONObject()
+            .put("format", "doctor-akb-backup").put("version", 1)
+            .put("database", JSONObject().put("batterySamples", samples)
+                .put("chargeSessions", JSONArray().put(JSONObject()
+                    .put("started_at", 1_000L).put("ended_at", 3_000L)
+                    .put("start_percent", 69).put("last_percent", 95).put("end_percent", 95)
+                    .put("start_counter_uah", 2_792_000L).put("last_counter_uah", 3_800_000L)
+                    .put("end_counter_uah", 3_800_000L).put("max_temperature_c", 30.0)
+                    .put("peak_power_mw", 11L))))
+            .put("preferences", JSONObject()
+                .put("doctor_akb_settings", JSONObject()
+                    .put("battery_current_unit", "MICROAMPS")
+                    .put("battery_current_sign_inverted", true))
+                .put("doctor_akb_cable_tests", JSONObject().put("records_json", cableRecords.toString())))
+        val migrated = BatteryTelemetryManager.migrateBackup(root)
+        val settings = migrated.getJSONObject("preferences").getJSONObject("doctor_akb_settings")
+        assertEquals("AUTO", settings.getString("battery_current_unit"))
+        assertFalse(settings.getBoolean("battery_current_sign_inverted"))
+        assertEquals(11216L, migrated.getJSONObject("database").getJSONArray("chargeSessions")
+            .getJSONObject(0).getLong("peak_power_mw"))
+        val corrected = JSONArray(migrated.getJSONObject("preferences")
+            .getJSONObject("doctor_akb_cable_tests").getString("records_json")).getJSONObject(0)
+        assertEquals(2600.0, corrected.getDouble("averageCurrentMa"), 0.001)
+        assertEquals(11.0, corrected.getDouble("averagePowerWatts"), 0.001)
+    }
+    private fun sample(time: Long, percent: Int, counter: Long, current: Long,
+        voltage: Int, status: Int, plugged: Int) = JSONObject()
+        .put("recorded_at", time).put("percent", percent).put("temperature_c", 30.0)
+        .put("voltage_mv", voltage).put("current_ua", current).put("charge_counter_uah", counter)
+        .put("plugged", plugged).put("plug_type", if (plugged == 1) 1 else 0)
+        .put("battery_health", 2).put("technology", "Li-ion").put("status", status)
+}

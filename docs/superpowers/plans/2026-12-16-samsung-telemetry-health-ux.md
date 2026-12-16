@@ -36,15 +36,15 @@
 
 **Interfaces:**
 - `BatteryTelemetryManager.normalizeCurrentMilliAmps(raw: Long?, charging: Boolean, invertSign: Boolean, unit: CurrentUnit): Double?`
-- `BatteryTelemetryManager.migrateBackup(raw: String): String`
+- `BatteryTelemetryManager.migrateBackup(source: JSONObject): JSONObject`
 - AUTO maps abs(raw) 1..15,000 to mA; >15,000 to µA. Explicit units remain authoritative.
 - Backup transform is idempotent; only migrate known bad MICROAMPS + small-magnitude histories. Recompute session peak power from CHARGING samples with current >50 mA and voltage, and scale legacy cable records' average current/power once.
 
-- [ ] Add tests for Samsung raw samples 2636, -1362, microamp 450000, boundary 15000/15001, and migration idempotency.
-- [ ] Run CI to observe the normalization tests fail against old behavior.
-- [ ] Implement the manager and route BatteryDiagnostics through it.
-- [ ] Apply the migration before backup restore; add one-time local settings/data migration marker.
-- [ ] Run CI debug, unit tests, lint, release; record outcome.
+- [x] Add tests for Samsung raw samples 2636, -1362, microamp 450000, boundary 15000/15001, and migration idempotency.
+- [x] Run CI to observe the normalization tests fail against old behavior.
+- [x] Implement the manager and route BatteryDiagnostics through it.
+- [x] Apply the migration before backup restore; add one-time local settings/data migration marker.
+- [x] Run CI debug, unit tests, lint, release; record outcome.
 
 ### Task 2: Capacity estimate and session quality
 
@@ -54,15 +54,15 @@
 - Test: `BatterySessionMathTest.kt`, new `BatteryHealthCalculatorTest.kt`
 
 **Interfaces:**
-- `BatteryHealthCalculator.estimateFromChargeCounter(counterMicroAh: Long?, percent: Int?): Double?`
-- `BatteryHealthCalculator.qualifyingSessionEstimate(...): Double?` requiring SOC delta >=20.
+- `BatteryHealthCalculator.estimate(sessions: List<BatteryChargeSessionSample>, currentChargeCounterMicroAh: Long?, currentPercent: Int?): BatteryHealthEstimate?`
+- `BatteryHealthCalculator.estimateSessionCapacityMah(session: BatteryChargeSessionSample): Double?` requiring SOC delta >=20.
 - One qualified session is preliminary; three or more are high-confidence aggregate estimates.
 - Peak power is accumulated only from CHARGING samples with normalized current >50 mA.
 
-- [ ] Add tests for 69%/2,792,000 to 95%/3,800,000 => approximately 3,876.923 mAh, direct counter estimate, and invalid inputs.
-- [ ] Implement capacity calculator and session gating.
-- [ ] Pass estimate provenance and count into HealthScreen; show calibration progress X of 3 and preliminary label.
-- [ ] Verify via CI.
+- [x] Add tests for 69%/2,792,000 to 95%/3,800,000 => approximately 3,876.923 mAh, direct counter estimate, and invalid inputs.
+- [x] Implement capacity calculator and session gating.
+- [x] Pass estimate provenance and count into HealthScreen; show calibration progress X of 3 and preliminary label.
+- [x] Verify via CI.
 
 ### Task 3: Extract PiP and OLED screens
 
@@ -71,10 +71,10 @@
 - Modify: `MainActivity.kt`
 - Test: existing `NightClockPositionTest.kt`
 
-- [ ] Move PiP and OLED composables without changing the Activity contract.
-- [ ] Preserve 16:9 and seamless resize; one-line short PiP labels with inline units.
-- [ ] Use black immersive OLED screen, restore system bars on dispose, shift once per 60 seconds.
-- [ ] Verify via CI.
+- [x] Move PiP and OLED composables without changing the Activity contract.
+- [x] Preserve 16:9 and seamless resize; one-line short PiP labels with inline units.
+- [x] Use black immersive OLED screen, restore system bars on dispose, shift once per 60 seconds.
+- [x] Verify via CI.
 
 ### Task 4: Extract history and health screens
 
@@ -82,14 +82,14 @@
 - Create: `HistoryScreen.kt`, `HealthScreen.kt`
 - Modify: `MainActivity.kt`
 
-- [ ] Move existing composables and expose only required shared UI helpers.
-- [ ] Keep USB entry collapsed by default and show saved measurements first; preserve point type/comparison.
-- [ ] Merge health metrics and add preliminary label and 0–3 calibration progress.
-- [ ] Verify via CI.
+- [x] Move existing composables and expose only required shared UI helpers.
+- [x] Keep USB entry collapsed by default and show saved measurements first; preserve point type/comparison.
+- [x] Merge health metrics and add preliminary label and 0–3 calibration progress.
+- [x] Verify via CI.
 
 ### Task 5: Final review and project status
 
-- [ ] Review the complete diff for import idempotency, Russian strings, null handling and source-file boundaries.
+- [x] Review the complete diff for import idempotency, Russian strings, null handling and source-file boundaries.
 - [ ] Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` in GitHub Actions.
 - [ ] Record exact run URL and result in PROJECT_STATUS.md.
-- [ ] Keep PR open until physical Samsung Galaxy A15 4G validation is performed.
+- [x] Keep PR open until physical Samsung Galaxy A15 4G validation is performed.

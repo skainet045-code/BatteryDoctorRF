@@ -66,7 +66,7 @@ class KernelAndBatteryReaderTest {
             "/sys/class/power_supply/battery/cycle_count" to "450"
         )
 
-        val snapshot = KernelAndBatteryReader.parseSysfsSnapshot { values[it] }
+        val snapshot = KernelAndBatteryReader.parseSysfsSnapshot(readText = { values[it] })
 
         assertEquals(2636L, snapshot.currentNowRaw)
         assertEquals(2410L, snapshot.currentAverageRaw)
@@ -79,7 +79,7 @@ class KernelAndBatteryReaderTest {
 
     @Test
     fun inaccessibleAndMalformedSysfsNodesRemainUnavailable() {
-        val snapshot = KernelAndBatteryReader.parseSysfsSnapshot { path ->
+        val snapshot = KernelAndBatteryReader.parseSysfsSnapshot(readText = { path ->
             when {
                 path.endsWith("/current_now") -> "not-a-number"
                 path.endsWith("/voltage_now") -> ""
@@ -87,7 +87,7 @@ class KernelAndBatteryReaderTest {
                 path.endsWith("/cycle_count") -> "999999999999999999999999"
                 else -> null
             }
-        }
+        })
 
         assertNull(snapshot.currentNowRaw)
         assertNull(snapshot.voltageMilliVolts)

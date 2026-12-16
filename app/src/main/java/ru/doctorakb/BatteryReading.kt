@@ -113,7 +113,9 @@ data class BatteryReading(
                     null
                 },
                 temperatureC = kernelSnapshot?.temperatureC
-                    ?: if (tempTenthsC >= 0) tempTenthsC / 10f else null,
+                    ?: if (intent.hasExtra(BatteryManager.EXTRA_TEMPERATURE) && tempTenthsC in -300..1_000) {
+                        tempTenthsC / 10f
+                    } else null,
                 voltageMilliVolts = kernelSnapshot?.voltageMilliVolts ?: voltage.takeIf { it > 0 },
                 currentMicroAmps = current.takeIf { it != Long.MIN_VALUE && it != Int.MIN_VALUE.toLong() },
                 chargeCounterMicroAh = chargeCounter.takeIf { it != Long.MIN_VALUE && it != Int.MIN_VALUE.toLong() && it > 0L },

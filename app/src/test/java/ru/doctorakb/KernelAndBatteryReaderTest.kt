@@ -78,6 +78,14 @@ class KernelAndBatteryReaderTest {
     }
 
     @Test
+    fun parsesNegativeBatteryTemperatureInTenthsOfADegree() {
+        val snapshot = KernelAndBatteryReader.parseSysfsSnapshot(readText = { path ->
+            if (path.endsWith("/temp")) "-85" else null
+        })
+        assertEquals(-8.5f, snapshot.temperatureC!!, 0.001f)
+    }
+
+    @Test
     fun inaccessibleAndMalformedSysfsNodesRemainUnavailable() {
         val snapshot = KernelAndBatteryReader.parseSysfsSnapshot(readText = { path ->
             when {

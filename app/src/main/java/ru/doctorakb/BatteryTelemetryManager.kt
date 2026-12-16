@@ -44,7 +44,9 @@ object BatteryTelemetryManager {
         val statusAligned = when (status) {
             BATTERY_STATUS_CHARGING -> abs(rawMilliAmps)
             BATTERY_STATUS_DISCHARGING -> -abs(rawMilliAmps)
-            else -> rawMilliAmps
+            // Some OEM/property paths do not provide a usable status code.
+            // In that case, retain the caller's charging-state fallback.
+            else -> if (charging) abs(rawMilliAmps) else -abs(rawMilliAmps)
         }
         // Manual inversion remains the last, explicit override.
         return if (invertSign) -statusAligned else statusAligned

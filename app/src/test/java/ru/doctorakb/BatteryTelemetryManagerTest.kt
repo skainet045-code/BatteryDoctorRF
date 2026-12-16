@@ -152,6 +152,29 @@ class BatteryTelemetryManagerTest {
         assertTrue(settings.getBoolean("battery_current_sign_inverted"))
     }
 
+    @Test fun normalizationUsesChargingFlagWhenBatteryStatusIsUnavailable() {
+        assertEquals(
+            900.0,
+            BatteryTelemetryManager.normalizeCurrentMilliAmps(
+                rawCurrent = -900L,
+                charging = true,
+                unit = CurrentUnit.AUTO,
+                status = null
+            )!!,
+            0.001
+        )
+        assertEquals(
+            -900.0,
+            BatteryTelemetryManager.normalizeCurrentMilliAmps(
+                rawCurrent = 900L,
+                charging = false,
+                unit = CurrentUnit.AUTO,
+                status = null
+            )!!,
+            0.001
+        )
+    }
+
     @Test fun normalizationPreservesSamsungRawPolarityAndHonorsManualInversion() {
         assertEquals(2636.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(2636L, true)!!, 0.001)
         assertEquals(-1362.0, BatteryTelemetryManager.normalizeCurrentMilliAmps(-1362L, false)!!, 0.001)

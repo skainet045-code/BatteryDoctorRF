@@ -724,7 +724,7 @@ private fun CableTestPanel(
     Spacer(Modifier.height(12.dp))
     Text("Ручной замер USB-тестером", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Перенесите показания с внешнего USB-тестера. Это прямые данные прибора, не датчики телефона. Укажите измерения в одной точке и сравнивайте результаты при одинаковом режиме зарядки.",
+        "Перенесите показания внешнего USB-тестера. Это данные прибора, не датчики телефона. Для сравнения сохраните один замер на выходе адаптера и второй на конце кабеля при одинаковом режиме зарядки и близкой нагрузке.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
@@ -797,10 +797,10 @@ private fun CableTestPanel(
         UsbTesterMeasurement.compare(usbTesterRecords)?.let { comparison ->
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Падение напряжения на кабеле", fontWeight = FontWeight.SemiBold)
+                    Text("Разница напряжения до и после кабеля", fontWeight = FontWeight.SemiBold)
                     Text(String.format(
                         Locale.getDefault(),
-                        "%.3f В (%.1f%%)",
+                        "%+.3f В (%+.1f%%)",
                         comparison.voltageDropV,
                         comparison.voltageDropPercent
                     ), style = MaterialTheme.typography.titleLarge)
@@ -811,6 +811,12 @@ private fun CableTestPanel(
                         comparison.cableEndVoltageV,
                         comparison.currentA
                     ))
+                    Text(
+                        if (comparison.voltageDropV >= 0.0)
+                            "Положительное значение означает, что на конце кабеля напряжение ниже."
+                        else
+                            "Отрицательное значение означает, что на конце кабеля измерено напряжение выше; перепроверьте точки и условия измерения."
+                    )
                     Text("Пара подобрана для одного адаптера и кабеля, при близком токе (разница не более 5% или 0,05 А) и интервале до 30 минут. Это ориентировочная оценка: режим USB-PD и нагрузка должны оставаться одинаковыми.")
                 }
             }

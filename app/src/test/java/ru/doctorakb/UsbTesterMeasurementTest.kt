@@ -47,6 +47,43 @@ class UsbTesterMeasurementTest {
     }
 
     @Test
+    fun comparisonRequiresSameAdapterCableAndMeasurementsWithinThirtyMinutes() {
+        val baseTime = 1_765_000_000_000L
+        val adapter = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 9.0, 2.0, baseTime,
+            measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT
+        )!!
+        val otherAdapter = UsbTesterMeasurement.create(
+            "Other adapter", "USB-C cable", 8.8, 2.0, baseTime + 60_000,
+            measurementPoint = UsbMeasurementPoint.CABLE_END
+        )!!
+        val otherCable = UsbTesterMeasurement.create(
+            "PD adapter", "Other cable", 8.8, 2.0, baseTime + 60_000,
+            measurementPoint = UsbMeasurementPoint.CABLE_END
+        )!!
+        val tooLate = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 8.8, 2.0, baseTime + 30 * 60 * 1000L + 1,
+            measurementPoint = UsbMeasurementPoint.CABLE_END
+        )!!
+        assertNull(UsbTesterMeasurement.compare(listOf(adapter, otherAdapter)))
+        assertNull(UsbTesterMeasurement.compare(listOf(adapter, otherCable)))
+        assertNull(UsbTesterMeasurement.compare(listOf(adapter, tooLate)))
+    }
+
+    @Test
+    fun preservesNegativeVoltageDifferenceForUnexpectedReadings() {
+        val adapter = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 8.8, 2.0, 1_765_000_000_000L,
+            measurementPoint = UsbMeasurementPoint.ADAPTER_OUTPUT
+        )!!
+        val cableEnd = UsbTesterMeasurement.create(
+            "PD adapter", "USB-C cable", 9.0, 2.0, 1_765_000_060_000L,
+            measurementPoint = UsbMeasurementPoint.CABLE_END
+        )!!
+        assertEquals(-0.2, UsbTesterMeasurement.compare(listOf(adapter, cableEnd))!!.voltageDropV, 0.0001)
+    }
+
+    @Test
     fun doesNotCompareDifferentLoadsOrUnspecifiedPoints() {
         val adapter = UsbTesterMeasurement.create(
             "PD adapter", "USB-C cable", 9.0, 2.0, 1_765_000_000_000L,

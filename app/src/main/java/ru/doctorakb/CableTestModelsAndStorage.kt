@@ -251,7 +251,9 @@ data class UsbTesterComparison(
     val cableEndVoltageV: Double,
     val currentA: Double,
     val voltageDropV: Double,
-    val voltageDropPercent: Double
+    val voltageDropPercent: Double,
+    val estimatedResistanceMilliOhms: Double?,
+    val estimatedLossWatts: Double?
 )
 
 internal object UsbTesterMeasurement {
@@ -293,12 +295,16 @@ internal object UsbTesterMeasurement {
                 val adapter = if (first.measurementPoint == UsbMeasurementPoint.ADAPTER_OUTPUT) first else second
                 val cable = if (first.measurementPoint == UsbMeasurementPoint.CABLE_END) first else second
                 val drop = adapter.voltageV - cable.voltageV
+                val resistanceMilliOhms = if (drop >= 0.0) drop / averageCurrent * 1_000.0 else null
+                val lossWatts = if (drop >= 0.0) drop * averageCurrent else null
                 return UsbTesterComparison(
                     adapterVoltageV = adapter.voltageV,
                     cableEndVoltageV = cable.voltageV,
                     currentA = averageCurrent,
                     voltageDropV = drop,
-                    voltageDropPercent = drop / adapter.voltageV * 100.0
+                    voltageDropPercent = drop / adapter.voltageV * 100.0,
+                    estimatedResistanceMilliOhms = resistanceMilliOhms?.takeIf { it.isFinite() },
+                    estimatedLossWatts = lossWatts?.takeIf { it.isFinite() }
                 )
             }
         }

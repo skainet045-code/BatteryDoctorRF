@@ -44,6 +44,8 @@ class UsbTesterMeasurementTest {
         val result = UsbTesterMeasurement.compare(listOf(cableEnd, adapter))!!
         assertEquals(0.3, result.voltageDropV, 0.0001)
         assertEquals(3.3333, result.voltageDropPercent, 0.001)
+        assertEquals(149.2537, result.estimatedResistanceMilliOhms!!, 0.001)
+        assertEquals(0.603, result.estimatedLossWatts!!, 0.0001)
     }
 
     @Test
@@ -80,7 +82,10 @@ class UsbTesterMeasurementTest {
             "PD adapter", "USB-C cable", 9.0, 2.0, 1_765_000_060_000L,
             measurementPoint = UsbMeasurementPoint.CABLE_END
         )!!
-        assertEquals(-0.2, UsbTesterMeasurement.compare(listOf(adapter, cableEnd))!!.voltageDropV, 0.0001)
+        val result = UsbTesterMeasurement.compare(listOf(adapter, cableEnd))!!
+        assertEquals(-0.2, result.voltageDropV, 0.0001)
+        assertNull(result.estimatedResistanceMilliOhms)
+        assertNull(result.estimatedLossWatts)
     }
 
     @Test

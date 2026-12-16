@@ -75,11 +75,6 @@ data class BatteryReading(
                 batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
                     .takeIf { it != Int.MIN_VALUE }?.toLong()
             }
-            // CURRENT_NOW may be stale/zero on some Samsung fuel gauges during discharge.
-            // Prefer CURRENT_AVERAGE when NOW is unavailable or effectively zero.
-            fun usable(value: Long?): Long? = value?.takeIf {
-                it != Long.MIN_VALUE && it != Int.MIN_VALUE.toLong() && kotlin.math.abs(it.toDouble()) > 1.0
-            }
             // CURRENT_AVERAGE is the fallback when CURRENT_NOW is stale or near zero.
             val current = BatteryTelemetryReader.selectCurrentProperty(currentNow, currentAverage)
                 ?: Long.MIN_VALUE

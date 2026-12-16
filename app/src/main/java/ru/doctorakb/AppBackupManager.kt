@@ -80,21 +80,39 @@ class AppBackupManager(private val context: Context) {
 
     private fun validateRows(rows: JSONArray, columns: List<String>, limit: Int) {
         require(rows.length() <= limit) { "В резервной копии слишком много записей." }
+        val textColumns = if (columns == SAMPLE_COLUMNS) setOf("technology") else emptySet()
+        val realColumns = if (columns == SAMPLE_COLUMNS) setOf("temperature_c") else setOf("max_temperature_c")
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
             require(row.keys().asSequence().all { it in columns }) { "В записи найдены неизвестные поля." }
-            columns.forEach { key -> require(row.has(key)) { "В записи отсутствует поле $key." } }
+            columns.forEach { key ->
+                require(row.has(key)) { "В записи отсутствует поле $key." }
+                if (row.isNull(key)) return@forEach
+                val value = row.get(key)
+                when {
+                    key in textColumns -> require(value is String) { "Неверный тип поля $key." }
+                    key in realColumns -> require(value is Number && value.toDouble().isFinite()) {
+                        "Неверный тип поля $key."
+                    }
+                    else -> require(value is Number && value.toDouble().isFinite() &&
+                        value.toDouble() % 1.0 == 0.0
+                    ) { "Неверный тип поля $key." }
+                }
+            }
             if (columns == SAMPLE_COLUMNS) {
-                require(row.optLong("recorded_at", -1L) > 0L)
-                require(row.isNull("percent") || row.optInt("percent", -1) in 0..100)
-                require(row.optInt("plugged", -1) in 0..1)
+                require(row.getLong("recorded_at") > 0L)
+                require(row.isNull("percent") || row.getInt("percent") in 0..100)
+                require(row.getInt("plugged") in 0..1)
+                require(row.getInt("plug_type") >= 0)
+                require(row.getInt("battery_health") >= 0)
+                require(row.getInt("status") >= 0)
             } else {
-                val started = row.optLong("started_at", -1L)
+                val started = row.getLong("started_at")
                 require(started > 0L)
-                require(row.isNull("ended_at") || row.optLong("ended_at") >= started)
-                require(row.optInt("start_percent", -1) in 0..100)
-                require(row.optInt("last_percent", -1) in 0..100)
-                require(row.isNull("end_percent") || row.optInt("end_percent") in 0..100)
+                require(row.isNull("ended_at") || row.getLong("ended_at") >= started)
+                require(row.getInt("start_percent") in 0..100)
+                require(row.getInt("last_percent") in 0..100)
+                require(row.isNull("end_percent") || row.getInt("end_percent") in 0..100)
             }
         }
     }

@@ -5,6 +5,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 
 /** Explicit user-triggered, local-only JSON backup and validated restore. */
 class AppBackupManager(private val context: Context) {
@@ -27,17 +29,46 @@ class AppBackupManager(private val context: Context) {
     }
 
     fun importJson(raw: String) {
+        validateBackup(raw)
+        val journal = restoreJournalFile()
+        writeJournalAtomically(journal, exportJson())
+        try {
+            applyBackup(raw)
+            check(journal.delete() || !journal.exists()) { "Не удалось завершить импорт резервной копии." }
+        } catch (failure: Exception) {
+            // Keep the journal if rollback fails; startup recovery will retry it.
+            runCatching { applyBackup(journal.readText(Charsets.UTF_8)) }
+                .onSuccess { journal.delete() }
+            throw failure
+        }
+    }
+
+    /** Call before opening app stores or starting services. */
+    fun recoverInterruptedImport() {
+        val journal = restoreJournalFile()
+        if (!journal.exists()) return
+        applyBackup(journal.readText(Charsets.UTF_8))
+        check(journal.delete() || !journal.exists()) { "Не удалось очистить журнал восстановления." }
+    }
+
+    private fun validateBackup(raw: String) {
         require(raw.length <= MAX_BACKUP_CHARS) { "Файл резервной копии слишком большой." }
         val root = JSONObject(raw)
         require(root.optString("format") == FORMAT) { "Неизвестный формат резервной копии." }
         require(root.optInt("version", -1) == VERSION) { "Версия резервной копии не поддерживается." }
         val database = root.getJSONObject("database")
+        validateRows(database.getJSONArray("batterySamples"), SAMPLE_COLUMNS, MAX_SAMPLES)
+        validateRows(database.getJSONArray("chargeSessions"), SESSION_COLUMNS, MAX_SESSIONS)
+        validatePreferences(root.getJSONObject("preferences"))
+    }
+
+    private fun applyBackup(raw: String) {
+        validateBackup(raw)
+        val root = JSONObject(raw)
+        val database = root.getJSONObject("database")
         val samples = database.getJSONArray("batterySamples")
         val sessions = database.getJSONArray("chargeSessions")
         val preferences = root.getJSONObject("preferences")
-        validateRows(samples, SAMPLE_COLUMNS, MAX_SAMPLES)
-        validateRows(sessions, SESSION_COLUMNS, MAX_SESSIONS)
-        validatePreferences(preferences)
 
         val store = BatteryStore(context)
         try {
@@ -56,6 +87,21 @@ class AppBackupManager(private val context: Context) {
             store.close()
         }
         restorePreferences(preferences)
+    }
+
+    private fun restoreJournalFile() = File(context.filesDir, RESTORE_JOURNAL_NAME)
+
+    private fun writeJournalAtomically(destination: File, contents: String) {
+        val temporary = File(context.filesDir, "$RESTORE_JOURNAL_NAME.tmp")
+        try {
+            FileOutputStream(temporary).use { output ->
+                output.write(contents.toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            check(temporary.renameTo(destination)) { "Не удалось подготовить безопасное восстановление." }
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
     }
 
     private fun exportTable(db: SQLiteDatabase, table: String, columns: List<String>, limit: Int): JSONArray {
@@ -231,7 +277,7 @@ class AppBackupManager(private val context: Context) {
                 }
             }
             if (name == "doctor_akb_settings") editor.putBoolean("monitoring_enabled", false)
-            editor.apply()
+            check(editor.commit()) { "Не удалось сохранить настройки из резервной копии." }
         }
     }
 
@@ -241,6 +287,7 @@ class AppBackupManager(private val context: Context) {
         private const val MAX_SAMPLES = 20_000
         private const val MAX_SESSIONS = 2_000
         private const val MAX_BACKUP_CHARS = 20_000_000
+        private const val RESTORE_JOURNAL_NAME = "backup-restore-journal.json"
         private val PREFERENCE_FILES = listOf(
             "doctor_akb_settings", "doctor_akb_cable_tests", "doctor_akb_idle_drain"
         )

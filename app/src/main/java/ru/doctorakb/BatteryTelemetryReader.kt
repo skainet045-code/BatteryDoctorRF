@@ -1,6 +1,8 @@
 package ru.doctorakb
 
 import android.content.Context
+import android.content.Intent
+import android.os.BatteryManager
 import java.util.ArrayDeque
 
 /**
@@ -11,6 +13,12 @@ import java.util.ArrayDeque
 object BatteryTelemetryReader {
     private val recentCurrentMa = ArrayDeque<Double>(5)
     private var lastChargingState: Boolean? = null
+
+    fun read(
+        manager: BatteryManager,
+        intent: Intent,
+        recordedAt: Long = System.currentTimeMillis()
+    ): BatteryReading = BatteryReading.fromBatteryIntent(manager, intent, recordedAt)
 
     @Synchronized
     fun smooth(reading: BatteryReading): BatteryReading {

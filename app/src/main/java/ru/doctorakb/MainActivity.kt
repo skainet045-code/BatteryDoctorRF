@@ -789,7 +789,7 @@ private fun InfoCard(title: String, value: String) {
 private fun readCurrentBattery(context: Context): BatteryReading? {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     val manager = context.getSystemService(BatteryManager::class.java) ?: return null
-    return BatteryReading.fromBatteryIntent(manager, intent)
+    return BatteryTelemetryReader.read(manager, intent)
 }
 
 private fun formatCycles(value: Double): String = String.format(Locale.US, "%.2f", value)

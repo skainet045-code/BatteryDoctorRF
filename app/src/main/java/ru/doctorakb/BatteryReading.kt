@@ -59,8 +59,17 @@ data class BatteryReading(
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
             val tempTenthsC = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
             val voltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
-            val currentLong = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-            val current = if (currentLong != Long.MIN_VALUE) currentLong else batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toLong()
+            val currentNowLong = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            val currentNow = if (currentNowLong != Long.MIN_VALUE) currentNowLong else {
+                batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                    .takeIf { it != Int.MIN_VALUE }?.toLong()
+            }
+            val currentAverageLong = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
+            val currentAverage = if (currentAverageLong != Long.MIN_VALUE) currentAverageLong else {
+                batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
+                    .takeIf { it != Int.MIN_VALUE }?.toLong()
+            }
+            val current = currentNow ?: currentAverage ?: Long.MIN_VALUE
             val chargeCounterLong = batteryManager.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
             val chargeCounter = if (chargeCounterLong != Long.MIN_VALUE) chargeCounterLong else batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER).toLong()
             val plugType = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)

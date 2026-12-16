@@ -196,6 +196,10 @@ class AppBackupManager(private val context: Context) {
                     require(values.get(key) is String) { "Неверный формат истории тестов кабеля." }
                     CableTestBackupValidator.validate(values.getString(key))
                 }
+                if (section == "doctor_akb_cable_tests" && key == "usb_records_json") {
+                    require(values.get(key) is String) { "Неверный формат истории USB-тестера." }
+                    UsbTesterBackupValidator.validate(values.getString(key))
+                }
             }
         }
 

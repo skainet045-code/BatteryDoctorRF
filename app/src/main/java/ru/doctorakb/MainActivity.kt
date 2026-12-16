@@ -141,6 +141,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     var settings by remember { mutableStateOf(BatteryAlertSettings.load(context)) }
     val cableRepository = remember(context) { CableTestRepository(context) }
     var cableRecords by remember { mutableStateOf(cableRepository.load()) }
+    var usbTesterRecords by remember { mutableStateOf(cableRepository.loadUsbMeasurements()) }
     var monitoring by remember { mutableStateOf(BatteryAlertSettings.isMonitoringEnabled(context)) }
     var designCapacityText by remember {
         mutableStateOf(BatteryAlertSettings.designCapacityMah(context)?.toString() ?: "")
@@ -170,6 +171,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             settings = BatteryAlertSettings.load(context)
             designCapacityText = BatteryAlertSettings.designCapacityMah(context)?.toString() ?: ""
             cableRecords = cableRepository.load()
+            usbTesterRecords = cableRepository.loadUsbMeasurements()
             idleSessions = IdleDrainTracker(context).load()
             "Резервная копия восстановлена. Перезапустите мониторинг, если он был активен."
         }.getOrElse { "Ошибка импорта: " + (it.message ?: "неизвестная ошибка") }
@@ -343,9 +345,11 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         backupMessage = backupMessage
                     )
                     Screen.HISTORY -> HistoryScreen(
-                        sessions, idleSessions, cableRecords,
+                        sessions, idleSessions, cableRecords, usbTesterRecords,
                         onDeleteCableTest = { cableRecords = cableRepository.delete(it) },
-                        onSaveCableTest = { cableRecords = cableRepository.save(it) }
+                        onSaveCableTest = { cableRecords = cableRepository.save(it) },
+                        onSaveUsbTester = { usbTesterRecords = cableRepository.saveUsbMeasurement(it) },
+                        onDeleteUsbTester = { usbTesterRecords = cableRepository.deleteUsbMeasurement(it) }
                     )
                 }
             }
@@ -618,9 +622,17 @@ private fun ControlScreen(
 private fun CableTestPanel(
     records: List<CableTestRecord>,
     onSave: (CableTestRecord) -> Unit,
-    onDelete: (String) -> Unit
+    onDelete: (String) -> Unit,
+    usbTesterRecords: List<UsbTesterRecord>,
+    onSaveUsbTester: (UsbTesterRecord) -> Unit,
+    onDeleteUsbTester: (String) -> Unit
 ) {
     val context = LocalContext.current
+    var adapterName by remember { mutableStateOf("") }
+    var usbCableName by remember { mutableStateOf("") }
+    var usbVoltageText by remember { mutableStateOf("") }
+    var usbCurrentText by remember { mutableStateOf("") }
+    var usbInputError by remember { mutableStateOf<String?>(null) }
     var testName by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
     var secondsLeft by remember { mutableStateOf(30) }
@@ -708,6 +720,60 @@ private fun CableTestPanel(
             style = MaterialTheme.typography.bodySmall
         )
     }
+    Spacer(Modifier.height(12.dp))
+    Text("Ручной замер USB-тестером", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Перенесите показания с внешнего USB-тестера. Это прямые данные прибора, не датчики телефона. Укажите измерения в одной точке и сравнивайте результаты при одинаковом режиме зарядки.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
+    OutlinedTextField(
+        value = adapterName, onValueChange = { adapterName = it.take(40) },
+        modifier = Modifier.fillMaxWidth(), label = { Text("Адаптер (название / модель)") }, singleLine = true
+    )
+    OutlinedTextField(
+        value = usbCableName, onValueChange = { usbCableName = it.take(40) },
+        modifier = Modifier.fillMaxWidth(), label = { Text("Кабель (название)") }, singleLine = true
+    )
+    OutlinedTextField(
+        value = usbVoltageText, onValueChange = { usbVoltageText = it.take(12).replace(',', '.') },
+        modifier = Modifier.fillMaxWidth(), label = { Text("Напряжение USB, В") }, singleLine = true
+    )
+    OutlinedTextField(
+        value = usbCurrentText, onValueChange = { usbCurrentText = it.take(12).replace(',', '.') },
+        modifier = Modifier.fillMaxWidth(), label = { Text("Ток USB, А") }, singleLine = true
+    )
+    Button(onClick = {
+        val voltage = usbVoltageText.toDoubleOrNull()
+        val current = usbCurrentText.toDoubleOrNull()
+        val record = if (voltage != null && current != null) UsbTesterMeasurement.create(
+            adapterName, usbCableName, voltage, current, System.currentTimeMillis()
+        ) else null
+        if (record == null) {
+            usbInputError = "Проверьте названия и значения: напряжение 1–50 В, ток больше 0 и не выше 20 А."
+        } else {
+            onSaveUsbTester(record)
+            adapterName = ""
+            usbCableName = ""
+            usbVoltageText = ""
+            usbCurrentText = ""
+            usbInputError = null
+        }
+    }) { Text("Сохранить показания USB") }
+    usbInputError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    if (usbTesterRecords.isNotEmpty()) {
+        Text("Измерения USB-тестера", style = MaterialTheme.typography.titleMedium)
+        usbTesterRecords.forEach { record ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(record.adapterName + " · " + record.cableName, fontWeight = FontWeight.SemiBold)
+                    Text(String.format(Locale.getDefault(), "%.2f В × %.3f А = %.2f Вт", record.voltageV, record.currentA, record.powerW))
+                    Text(formatTime(record.recordedAt), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { onDeleteUsbTester(record.id) }) { Text("Удалить замер USB") }
+                }
+            }
+        }
+    }
     if (records.isNotEmpty()) {
         Text("Сравнение сохранённых результатов", style = MaterialTheme.typography.titleMedium)
         records.forEachIndexed { index, record ->
@@ -746,8 +812,11 @@ private fun HistoryScreen(
     sessions: List<ChargeSession>,
     idleSessions: List<IdleDrainSession>,
     cableRecords: List<CableTestRecord>,
+    usbTesterRecords: List<UsbTesterRecord>,
     onDeleteCableTest: (String) -> Unit,
-    onSaveCableTest: (CableTestRecord) -> Unit
+    onSaveCableTest: (CableTestRecord) -> Unit,
+    onSaveUsbTester: (UsbTesterRecord) -> Unit,
+    onDeleteUsbTester: (String) -> Unit
 ) {
     Text("История зарядок", style = MaterialTheme.typography.headlineSmall)
     InfoCard("Сохранено сессий", sessions.size.toString())
@@ -795,7 +864,14 @@ private fun HistoryScreen(
     }
     Spacer(Modifier.height(8.dp))
     Text("Тесты кабелей и адаптеров", style = MaterialTheme.typography.titleLarge)
-    CableTestPanel(records = cableRecords, onSave = onSaveCableTest, onDelete = onDeleteCableTest)
+    CableTestPanel(
+        records = cableRecords,
+        onSave = onSaveCableTest,
+        onDelete = onDeleteCableTest,
+        usbTesterRecords = usbTesterRecords,
+        onSaveUsbTester = onSaveUsbTester,
+        onDeleteUsbTester = onDeleteUsbTester
+    )
 }
 
 @Composable

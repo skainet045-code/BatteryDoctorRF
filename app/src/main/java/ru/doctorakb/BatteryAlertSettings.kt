@@ -11,7 +11,9 @@ data class BatteryAlertSettings(
     val highTemperatureEnabled: Boolean = true,
     val fullChargeEnabled: Boolean = true,
     val voiceAlertsEnabled: Boolean = false,
-    val dualCellEnabled: Boolean = false
+    val dualCellEnabled: Boolean = false,
+    val currentUnit: CurrentUnit = CurrentUnit.AUTO,
+    val invertCurrentSign: Boolean = false
 ) {
     fun save(context: Context) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
@@ -24,6 +26,8 @@ data class BatteryAlertSettings(
             .putBoolean(KEY_FULL_ENABLED, fullChargeEnabled)
             .putBoolean(KEY_VOICE_ENABLED, voiceAlertsEnabled)
             .putBoolean(KEY_DUAL_CELL, dualCellEnabled)
+            .putString(KEY_CURRENT_UNIT, currentUnit.name)
+            .putBoolean(KEY_INVERT_CURRENT_SIGN, invertCurrentSign)
             .apply()
     }
 
@@ -38,6 +42,8 @@ data class BatteryAlertSettings(
         private const val KEY_FULL_ENABLED = "alert_full_enabled"
         private const val KEY_VOICE_ENABLED = "voice_alerts_enabled"
         private const val KEY_DUAL_CELL = "battery_dual_cell_enabled"
+        private const val KEY_CURRENT_UNIT = "battery_current_unit"
+        private const val KEY_INVERT_CURRENT_SIGN = "battery_current_sign_inverted"
         private const val KEY_MONITORING = "monitoring_enabled"
         private const val KEY_DESIGN_CAPACITY = "design_capacity_mah"
 
@@ -52,7 +58,11 @@ data class BatteryAlertSettings(
                 highTemperatureEnabled = prefs.getBoolean(KEY_TEMP_ENABLED, true),
                 fullChargeEnabled = prefs.getBoolean(KEY_FULL_ENABLED, true),
                 voiceAlertsEnabled = prefs.getBoolean(KEY_VOICE_ENABLED, false),
-                dualCellEnabled = prefs.getBoolean(KEY_DUAL_CELL, false)
+                dualCellEnabled = prefs.getBoolean(KEY_DUAL_CELL, false),
+                currentUnit = runCatching {
+                    CurrentUnit.valueOf(prefs.getString(KEY_CURRENT_UNIT, CurrentUnit.AUTO.name) ?: CurrentUnit.AUTO.name)
+                }.getOrDefault(CurrentUnit.AUTO),
+                invertCurrentSign = prefs.getBoolean(KEY_INVERT_CURRENT_SIGN, false)
             )
         }
 

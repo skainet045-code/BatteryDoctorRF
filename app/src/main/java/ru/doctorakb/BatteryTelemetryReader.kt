@@ -17,8 +17,12 @@ object BatteryTelemetryReader {
     fun read(
         manager: BatteryManager,
         intent: Intent,
-        recordedAt: Long = System.currentTimeMillis()
-    ): BatteryReading = BatteryReading.fromBatteryIntent(manager, intent, recordedAt)
+        recordedAt: Long = System.currentTimeMillis(),
+        currentUnit: CurrentUnit = CurrentUnit.AUTO,
+        invertCurrentSign: Boolean = false
+    ): BatteryReading = BatteryReading.fromBatteryIntent(
+        manager, intent, recordedAt, currentUnit, invertCurrentSign
+    )
 
     @Synchronized
     fun smooth(reading: BatteryReading): BatteryReading {
@@ -26,7 +30,9 @@ object BatteryTelemetryReader {
         lastChargingState = reading.charging
         val normalized = BatteryDiagnostics.normalizeCurrentMilliAmps(
             reading.currentMicroAmps,
-            reading.charging
+            reading.charging,
+            reading.invertCurrentSign,
+            reading.currentUnit
         ) ?: return reading.copy(smoothedCurrentMilliAmps = null)
         if (!normalized.isFinite()) return reading
         recentCurrentMa.addLast(normalized)

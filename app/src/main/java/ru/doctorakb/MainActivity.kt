@@ -557,6 +557,25 @@ private fun ControlScreen(
         }
     }
     Spacer(Modifier.height(4.dp))
+    Text("Ток батареи", style = MaterialTheme.typography.titleLarge)
+    Text(
+        "Единицы показаний датчика. Авто — прежняя эвристика; выберите мА или мкА, если известна особенность прошивки.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.AUTO)) }, enabled = settings.currentUnit != CurrentUnit.AUTO) { Text("Авто") }
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MILLIAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MILLIAMPS) { Text("мА") }
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MICROAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MICROAMPS) { Text("мкА") }
+    }
+    AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
+        onSettingsChange(settings.copy(invertCurrentSign = it))
+    }
+    Text(
+        "Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
     Text("Пороги оповещений", style = MaterialTheme.typography.titleLarge)
     AlertSwitch("Низкий уровень заряда", settings.lowBatteryEnabled) {
         onSettingsChange(settings.copy(lowBatteryEnabled = it))
@@ -796,7 +815,12 @@ private fun InfoCard(title: String, value: String) {
 private fun readCurrentBattery(context: Context): BatteryReading? {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     val manager = context.getSystemService(BatteryManager::class.java) ?: return null
-    return BatteryTelemetryReader.read(manager, intent)
+    val settings = BatteryAlertSettings.load(context)
+    return BatteryTelemetryReader.read(
+        manager, intent,
+        currentUnit = settings.currentUnit,
+        invertCurrentSign = settings.invertCurrentSign
+    )
 }
 
 private fun formatCycles(value: Double): String = String.format(Locale.US, "%.2f", value)

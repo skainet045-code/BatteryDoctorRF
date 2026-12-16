@@ -137,7 +137,12 @@ class BatteryMonitorService : Service() {
     }
 
     private fun recordReading(intent: Intent) {
-        val reading = BatteryTelemetryReader.read(batteryManager, intent)
+        val telemetrySettings = BatteryAlertSettings.load(applicationContext)
+        val reading = BatteryTelemetryReader.read(
+            batteryManager, intent,
+            currentUnit = telemetrySettings.currentUnit,
+            invertCurrentSign = telemetrySettings.invertCurrentSign
+        )
         serviceScope.launch {
             try {
                 sampleMutex.withLock {

@@ -16,11 +16,16 @@ object BatteryDiagnostics {
     fun normalizeCurrentMilliAmps(
         currentMicroAmps: Long?,
         charging: Boolean,
-        invertSign: Boolean = false
+        invertSign: Boolean = false,
+        unit: CurrentUnit = CurrentUnit.AUTO
     ): Double? {
         if (currentMicroAmps == null || currentMicroAmps == Long.MIN_VALUE) return null
         val rawMagnitude = abs(currentMicroAmps.toDouble())
-        val magnitude = if (rawMagnitude >= 10_000.0) rawMagnitude / 1_000.0 else rawMagnitude
+        val magnitude = when (unit) {
+            CurrentUnit.AUTO -> if (rawMagnitude >= 10_000.0) rawMagnitude / 1_000.0 else rawMagnitude
+            CurrentUnit.MICROAMPS -> rawMagnitude / 1_000.0
+            CurrentUnit.MILLIAMPS -> rawMagnitude
+        }
         if (!magnitude.isFinite()) return null
         val expected = if (charging) magnitude else -magnitude
         return if (invertSign) -expected else expected

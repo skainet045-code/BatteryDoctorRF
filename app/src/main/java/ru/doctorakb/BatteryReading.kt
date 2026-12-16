@@ -15,7 +15,9 @@ data class BatteryReading(
     val batteryHealth: Int,
     val technology: String?,
     val status: Int,
-    val smoothedCurrentMilliAmps: Double? = null
+    val smoothedCurrentMilliAmps: Double? = null,
+    val currentUnit: CurrentUnit = CurrentUnit.AUTO,
+    val invertCurrentSign: Boolean = false
 ) {
     val charging: Boolean
         get() = status == BatteryManager.BATTERY_STATUS_CHARGING ||
@@ -25,7 +27,9 @@ data class BatteryReading(
         get() = powerWatts?.let { (it * 1_000.0).toLong() }
 
     val normalizedCurrentMilliAmps: Double?
-        get() = smoothedCurrentMilliAmps ?: BatteryDiagnostics.normalizeCurrentMilliAmps(currentMicroAmps, charging)
+        get() = smoothedCurrentMilliAmps ?: BatteryDiagnostics.normalizeCurrentMilliAmps(
+            currentMicroAmps, charging, invertCurrentSign, currentUnit
+        )
 
     val powerWatts: Double?
         get() = BatteryDiagnostics.powerWatts(normalizedCurrentMilliAmps, voltageMilliVolts)
@@ -53,7 +57,9 @@ data class BatteryReading(
         fun fromBatteryIntent(
             batteryManager: BatteryManager,
             intent: Intent,
-            recordedAt: Long = System.currentTimeMillis()
+            recordedAt: Long = System.currentTimeMillis(),
+            currentUnit: CurrentUnit = CurrentUnit.AUTO,
+            invertCurrentSign: Boolean = false
         ): BatteryReading {
             val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
             val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
@@ -89,7 +95,9 @@ data class BatteryReading(
                 plugType = plugType,
                 batteryHealth = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN),
                 technology = intent.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY),
-                status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
+                status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN),
+                currentUnit = currentUnit,
+                invertCurrentSign = invertCurrentSign
             ).let(BatteryTelemetryReader::smooth)
         }
     }

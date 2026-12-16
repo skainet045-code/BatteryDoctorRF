@@ -84,3 +84,81 @@ class CableTestRepository(context: Context) {
         private const val KEY_RECORDS = "records_json"
     }
 }
+
+
+/** Strictly validates the cable-test JSON before a backup can replace local data. */
+internal object CableTestBackupValidator {
+    private val requiredKeys = setOf(
+        "id", "name", "averageCurrentMa", "stabilityPercent", "sampleCount", "recordedAt"
+    )
+    private val optionalKeys = setOf("averagePowerWatts", "batteryPercent", "temperatureC")
+
+    fun validate(raw: String) {
+        require(raw.length <= 1_000_000) { "История тестов кабеля слишком велика." }
+        val records = JSONArray(raw)
+        require(records.length() <= 50) { "В истории тестов кабеля слишком много записей." }
+        val ids = mutableSetOf<String>()
+        for (index in 0 until records.length()) {
+            val item = records.optJSONObject(index)
+                ?: throw IllegalArgumentException("Неверная запись теста кабеля.")
+            val keys = item.keys().asSequence().toSet()
+            require(keys.containsAll(requiredKeys) && keys.all { it in requiredKeys || it in optionalKeys }) {
+                "В записи теста кабеля отсутствуют обязательные или найдены неизвестные поля."
+            }
+
+            val id = item.get("id") as? String
+                ?: throw IllegalArgumentException("Неверный идентификатор теста кабеля.")
+            val name = item.get("name") as? String
+                ?: throw IllegalArgumentException("Неверное имя теста кабеля.")
+            require(id.isNotBlank() && id.length <= 128 && ids.add(id)) {
+                "Идентификаторы тестов кабеля должны быть уникальными."
+            }
+            require(name.isNotBlank() && name.length <= 40) { "Неверное имя теста кабеля." }
+
+            val average = item.get("averageCurrentMa").strictNumber("averageCurrentMa")
+            val stability = item.get("stabilityPercent").strictInteger("stabilityPercent")
+            val count = item.get("sampleCount").strictInteger("sampleCount")
+            val recordedAt = item.get("recordedAt").strictInteger("recordedAt")
+            val power = item.optionalNumber("averagePowerWatts")
+            val percent = item.optionalInteger("batteryPercent")
+            val temperature = item.optionalNumber("temperatureC")
+            require((percent == null || percent in 0L..100L) && CableTestMath.createRecord(
+                name = name,
+                averageCurrentMa = average,
+                stabilityPercent = stability.toInt(),
+                sampleCount = count.toInt(),
+                recordedAt = recordedAt,
+                id = id,
+                averagePowerWatts = power,
+                batteryPercent = percent?.toInt(),
+                temperatureC = temperature
+            ) != null && stability in 0L..100L && count in 2L..1_000_000L) {
+                "Недопустимые значения в истории тестов кабеля."
+            }
+        }
+    }
+
+    private fun Any.strictNumber(field: String): Double {
+        require(this is Number) { "Неверный тип поля $field." }
+        return toDouble().also {
+            require(it.isFinite()) { "Недопустимое значение поля $field." }
+        }
+    }
+
+    private fun Any.strictInteger(field: String): Long {
+        val number = strictNumber(field)
+        require(number % 1.0 == 0.0 && number >= Long.MIN_VALUE.toDouble() &&
+            number <= Long.MAX_VALUE.toDouble()) { "Поле $field должно быть целым числом." }
+        return number.toLong()
+    }
+
+    private fun JSONObject.optionalNumber(field: String): Double? {
+        if (!has(field) || isNull(field)) return null
+        return get(field).strictNumber(field)
+    }
+
+    private fun JSONObject.optionalInteger(field: String): Long? {
+        if (!has(field) || isNull(field)) return null
+        return get(field).strictInteger(field)
+    }
+}

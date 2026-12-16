@@ -152,6 +152,12 @@ class AppBackupManager(private val context: Context) {
             val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
             val values = root.optJSONObject(name) ?: JSONObject()
             values.keys().forEach { key ->
+                // Monitoring is a live service state, not a portable user preference.
+                // Never resurrect it without an explicit start action after restore.
+                if (name == "doctor_akb_settings" && key == "monitoring_enabled") return@forEach
+                // An in-progress interval belongs to the old device/runtime timeline.
+                // Completed idle-drain sessions remain restorable.
+                if (name == "doctor_akb_idle_drain" && key == "active_interval") return@forEach
                 when (val value = values.get(key)) {
                     JSONObject.NULL -> Unit
                     is String -> editor.putString(key, value)
@@ -162,6 +168,7 @@ class AppBackupManager(private val context: Context) {
                     is JSONArray -> editor.putString(key, value.toString())
                 }
             }
+            if (name == "doctor_akb_settings") editor.putBoolean("monitoring_enabled", false)
             editor.apply()
         }
     }

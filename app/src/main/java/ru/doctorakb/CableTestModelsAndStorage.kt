@@ -272,8 +272,10 @@ internal object UsbTesterBackupValidator {
             val voltage = item.get("voltageV") as? Number ?: throw IllegalArgumentException("Неверное напряжение.")
             val current = item.get("currentA") as? Number ?: throw IllegalArgumentException("Неверный ток.")
             val time = item.get("recordedAt") as? Number ?: throw IllegalArgumentException("Неверное время.")
-            require(time.toDouble().isFinite() && time.toDouble() % 1.0 == 0.0 &&
-                UsbTesterMeasurement.create(adapter, cable, voltage.toDouble(), current.toDouble(), time.toLong(), id) != null &&
+            // Convert exactly: Number.toLong() silently saturates for values outside Long range.
+            val timestamp = runCatching { time.toString().toBigDecimal().longValueExact() }.getOrNull()
+            require(timestamp != null &&
+                UsbTesterMeasurement.create(adapter, cable, voltage.toDouble(), current.toDouble(), timestamp, id) != null &&
                 ids.add(id)) { "Недопустимые или повторяющиеся данные USB-тестера." }
         }
     }

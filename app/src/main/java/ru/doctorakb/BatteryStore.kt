@@ -101,7 +101,7 @@ class BatteryStore(context: Context) :
             db.insertOrThrow("battery_samples", null, reading.toContentValues())
             val active = findOpenSession(db)
 
-            if (reading.plugged && reading.percent != null) {
+            if (ChargeSessionPolicy.isActive(reading.plugged, reading.status) && reading.percent != null) {
                 if (active == null) {
                     db.insertOrThrow("charge_sessions", null, ContentValues().apply {
                         put("started_at", reading.recordedAt)

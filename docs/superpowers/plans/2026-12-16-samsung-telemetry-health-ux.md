@@ -96,4 +96,6 @@
 - [x] Keep PR open until physical Samsung Galaxy A15 4G validation is performed.
 
 - [x] Run full CI after correcting the OEM-polarity test input; run #119 succeeded: https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/49897250643.
-- [ ] Run full CI again after the local-history migration range guard and idempotence/manual-override tests.
+- [x] Run full CI after the local-history migration range guard and idempotence/manual-override tests; run #120 succeeded: https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/49897996984.
+
+- [ ] Perform the physical validation protocol on Samsung Galaxy A15 4G before merging/release.

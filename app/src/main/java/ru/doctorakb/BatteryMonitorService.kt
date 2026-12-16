@@ -80,6 +80,16 @@ class BatteryMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_RESET_EXTREMA) {
+            getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())
+                .apply()
+            getSystemService(android.app.NotificationManager::class.java).notify(
+                BatteryNotifications.MONITOR_NOTIFICATION_ID,
+                BatteryNotifications.buildOngoing(applicationContext, store.latestReading())
+            )
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             BatteryAlertSettings.setMonitoringEnabled(this, false)
             mainHandler.removeCallbacks(periodicSampler)
@@ -194,6 +204,8 @@ class BatteryMonitorService : Service() {
     companion object {
         const val ACTION_START = "ru.doctorakb.action.START_MONITORING"
         const val ACTION_STOP = "ru.doctorakb.action.STOP_MONITORING"
+        const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
+        const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
     }
 }

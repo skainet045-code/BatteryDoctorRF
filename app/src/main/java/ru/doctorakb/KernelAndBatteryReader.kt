@@ -30,14 +30,46 @@ data class KernelBatterySnapshot(
 object KernelAndBatteryReader {
     private const val BATTERY_ROOT = "/sys/class/power_supply/battery"
     private const val MAX_CURRENT_RAW = 20_000_000L
-    private val currentNowPaths = listOf(
+    private val defaultCurrentNowPaths = listOf(
         "$BATTERY_ROOT/current_now", "$BATTERY_ROOT/batt_current_now",
         "/sys/class/power_supply/bms/current_now", "/sys/class/power_supply/main/current_now"
     )
-    private val currentAveragePaths = listOf(
+    private val defaultCurrentAveragePaths = listOf(
         "$BATTERY_ROOT/current_avg", "/sys/class/power_supply/bms/current_avg",
         "/sys/class/power_supply/main/current_avg"
     )
+
+    /** Vendor presets only change candidate order; they never guess a unit or fabricate a reading. */
+    internal fun currentNowCandidates(profile: BatteryManufacturerProfile): List<String> {
+        val preferred = when (profile) {
+            BatteryManufacturerProfile.SAMSUNG_ONE_UI ->
+                listOf("$BATTERY_ROOT/current_now", "$BATTERY_ROOT/batt_current_now")
+            BatteryManufacturerProfile.XIAOMI_POCO ->
+                listOf("/sys/class/power_supply/bms/current_now", "$BATTERY_ROOT/current_now")
+            BatteryManufacturerProfile.REALME_OPPO_ONEPLUS ->
+                listOf("$BATTERY_ROOT/batt_current_now", "$BATTERY_ROOT/current_now")
+            BatteryManufacturerProfile.GOOGLE_PIXEL ->
+                listOf("/sys/class/power_supply/main/current_now", "$BATTERY_ROOT/current_now")
+            BatteryManufacturerProfile.HUAWEI_HONOR ->
+                listOf("$BATTERY_ROOT/current_now", "/sys/class/power_supply/bms/current_now")
+            BatteryManufacturerProfile.AUTO_DETECT -> emptyList()
+        }
+        return preferred + defaultCurrentNowPaths.filterNot(preferred::contains)
+    }
+
+    internal fun currentAverageCandidates(profile: BatteryManufacturerProfile): List<String> {
+        val preferred = when (profile) {
+            BatteryManufacturerProfile.XIAOMI_POCO ->
+                listOf("/sys/class/power_supply/bms/current_avg", "$BATTERY_ROOT/current_avg")
+            BatteryManufacturerProfile.SAMSUNG_ONE_UI,
+            BatteryManufacturerProfile.REALME_OPPO_ONEPLUS,
+            BatteryManufacturerProfile.GOOGLE_PIXEL,
+            BatteryManufacturerProfile.HUAWEI_HONOR ->
+                listOf("$BATTERY_ROOT/current_avg", "/sys/class/power_supply/bms/current_avg")
+            BatteryManufacturerProfile.AUTO_DETECT -> emptyList()
+        }
+        return preferred + defaultCurrentAveragePaths.filterNot(preferred::contains)
+    }
     private val voltagePaths = listOf("$BATTERY_ROOT/voltage_now", "/sys/class/power_supply/bms/voltage_now")
     private val temperaturePaths = listOf("$BATTERY_ROOT/temp", "/sys/class/power_supply/bms/temp")
     private val fullCapacityPaths = listOf("$BATTERY_ROOT/charge_full", "/sys/class/power_supply/bms/charge_full")
@@ -64,11 +96,11 @@ object KernelAndBatteryReader {
         settings: BatteryAlertSettings,
         recordedAt: Long = System.currentTimeMillis()
     ): BatteryReading {
-        val snapshot = parseSysfsSnapshot(::readSysfsNode)
         val detectedProfile = detectProfile(Build.MANUFACTURER.orEmpty(), Build.BRAND.orEmpty(), Build.MODEL.orEmpty())
         val effectiveProfile = settings.manufacturerProfile.takeUnless {
             it == BatteryManufacturerProfile.AUTO_DETECT
         } ?: detectedProfile
+        val snapshot = parseSysfsSnapshot(::readSysfsNode, effectiveProfile)
 
         return BatteryReading.fromBatteryIntent(
             batteryManager = manager,
@@ -81,12 +113,15 @@ object KernelAndBatteryReader {
         )
     }
 
-    internal fun parseSysfsSnapshot(readText: (String) -> String?): KernelBatterySnapshot {
+    internal fun parseSysfsSnapshot(
+        readText: (String) -> String?,
+        profile: BatteryManufacturerProfile = BatteryManufacturerProfile.AUTO_DETECT
+    ): KernelBatterySnapshot {
         fun readLong(paths: List<String>): Long? = paths.firstNotNullOfOrNull { path ->
             runCatching { readText(path)?.trim()?.takeIf(String::isNotEmpty)?.toLong() }.getOrNull()
         }
-        val currentNow = readLong(currentNowPaths)?.takeIf { abs(it.toDouble()) <= MAX_CURRENT_RAW.toDouble() }
-        val currentAverage = readLong(currentAveragePaths)?.takeIf { abs(it.toDouble()) <= MAX_CURRENT_RAW.toDouble() }
+        val currentNow = readLong(currentNowCandidates(profile))?.takeIf { abs(it.toDouble()) <= MAX_CURRENT_RAW.toDouble() }
+        val currentAverage = readLong(currentAverageCandidates(profile))?.takeIf { abs(it.toDouble()) <= MAX_CURRENT_RAW.toDouble() }
         val voltageRaw = readLong(voltagePaths)
         val voltageMilliVolts = voltageRaw?.let { raw ->
             val converted = if (raw >= 100_000L) raw / 1_000L else raw

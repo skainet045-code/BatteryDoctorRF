@@ -35,6 +35,26 @@ class KernelAndBatteryReaderTest {
     }
 
     @Test
+    fun manufacturerProfilesPrioritizeTheirKnownSysfsNodeFamilies() {
+        assertEquals(
+            "/sys/class/power_supply/battery/current_now",
+            KernelAndBatteryReader.currentNowCandidates(BatteryManufacturerProfile.SAMSUNG_ONE_UI).first()
+        )
+        assertEquals(
+            "/sys/class/power_supply/bms/current_now",
+            KernelAndBatteryReader.currentNowCandidates(BatteryManufacturerProfile.XIAOMI_POCO).first()
+        )
+        assertEquals(
+            "/sys/class/power_supply/battery/batt_current_now",
+            KernelAndBatteryReader.currentNowCandidates(BatteryManufacturerProfile.REALME_OPPO_ONEPLUS).first()
+        )
+        assertEquals(
+            "/sys/class/power_supply/main/current_now",
+            KernelAndBatteryReader.currentNowCandidates(BatteryManufacturerProfile.GOOGLE_PIXEL).first()
+        )
+    }
+
+    @Test
     fun parsesSysfsValuesAndConvertsUnitsWithoutInventingMissingMetrics() {
         val values = mapOf(
             "/sys/class/power_supply/battery/current_now" to "2636\n",

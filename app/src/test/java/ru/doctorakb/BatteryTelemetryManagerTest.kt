@@ -30,6 +30,25 @@ class BatteryTelemetryManagerTest {
         assertEquals(3829L, BatteryTelemetryManager.chargingPowerMilliWatts(900L, 2, CurrentUnit.AUTO, 4255))
         assertEquals(3829L, BatteryTelemetryManager.chargingPowerMilliWatts(900000L, 2, CurrentUnit.AUTO, 4255))
     }
+    @Test fun statusAlignedDisplayAndTransientPeakFilterRemainSeparate() {
+        assertEquals(
+            900.0,
+            BatteryTelemetryManager.normalizeCurrentMilliAmps(
+                rawCurrent = -900L,
+                charging = true,
+                unit = CurrentUnit.AUTO,
+                status = 2
+            )!!,
+            0.001
+        )
+        // A brief negative transition sample is not a charging peak. Explicit manual
+        // inversion is the opt-in path for devices whose charging polarity is reversed.
+        assertNull(BatteryTelemetryManager.chargingPowerMilliWatts(-900L, 2, CurrentUnit.AUTO, 4255))
+        assertEquals(
+            3829L,
+            BatteryTelemetryManager.chargingPowerMilliWatts(-900L, 2, CurrentUnit.AUTO, 4255, invertSign = true)
+        )
+    }
     @Test fun backupMigrationCorrectsSamsungMilliampHistoryAndDerivedValues() {
         val samples = JSONArray()
             .put(sample(1_000L, 69, 2_792_000L, 2_636L, 4_255, 2, 1))

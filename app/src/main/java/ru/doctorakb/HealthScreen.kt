@@ -17,7 +17,10 @@ internal fun HealthScreen(
     designCapacityError: Boolean,
     sessions: List<ChargeSession>,
     dualCellEnabled: Boolean,
-    onDualCellChange: (Boolean) -> Unit
+    onDualCellChange: (Boolean) -> Unit,
+    hardwareCycleCount: Int? = null,
+    hardwareFullCapacityMah: Int? = null,
+    hardwareDesignCapacityMah: Int? = null
 ) {
     val effectiveEstimatedCapacity = BatteryDiagnostics.effectiveCapacityMah(estimate?.capacityMah, dualCellEnabled)
     val effectiveDesignCapacity = BatteryDiagnostics.effectiveCapacityMah(designCapacityText.toIntOrNull()?.toDouble(), dualCellEnabled)?.toInt()
@@ -76,6 +79,18 @@ internal fun HealthScreen(
         singleLine = true
     )
     Button(onClick = onSaveDesignCapacity) { Text("Сохранить ёмкость") }
+    InfoCard(
+        "Аппаратные циклы батареи",
+        hardwareCycleCount?.toString() ?: "Данные не предоставляются прошивкой"
+    )
+    InfoCard(
+        "Аппаратная полная ёмкость",
+        hardwareFullCapacityMah?.let { "$it мА·ч" } ?: "Недоступно"
+    )
+    InfoCard(
+        "Проектная ёмкость из контроллера",
+        hardwareDesignCapacityMah?.let { "$it мА·ч" } ?: "Недоступно"
+    )
     InfoCard("Использовано циклов (100 последних сессий)", formatCycles(sessions.sumOf { it.usedCycles }))
     InfoCard("Взвешенный износ (100 последних сессий)", formatCycles(sessions.sumOf { it.weightedWear }))
     Text(

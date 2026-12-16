@@ -142,6 +142,8 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
     var idleSessions by remember { mutableStateOf(emptyList<IdleDrainSession>()) }
     var estimatedCapacity by remember { mutableStateOf<BatteryHealthEstimate?>(null) }
+    var sessionReadings by remember { mutableStateOf(emptyList<BatteryReading>()) }
+    var graphReadings by remember { mutableStateOf(emptyList<BatteryReading>()) }
     var settings by remember { mutableStateOf(BatteryAlertSettings.load(context)) }
     val cableRepository = remember(context) { CableTestRepository(context) }
     var cableRecords by remember { mutableStateOf(cableRepository.load()) }
@@ -250,15 +252,22 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         }
         while (true) {
             reading = readCurrentBattery(context)
+            val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
             val data = withContext(Dispatchers.IO) {
                 BatteryStore(context).use { store ->
-                    Triple(store.recentSessions(100), store.estimatedCapacityMah(reading), store.latestReading())
+                    Triple(
+                        store.recentSessions(100),
+                        store.estimatedCapacityMah(reading),
+                        Triple(store.latestReading(), store.currentSessionReadings(), store.recentReadingsSince(windowStart))
+                    )
                 }
             }
             sessions = data.first
             idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
             estimatedCapacity = data.second
-            if (reading == null) reading = data.third
+            if (reading == null) reading = data.third.first
+            sessionReadings = data.third.second
+            graphReadings = data.third.third
             monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
             notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -308,6 +317,8 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                     Screen.CHARGE -> ChargeScreen(
                         reading,
                         BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity?.capacityMah, settings.dualCellEnabled),
+                        sessionReadings = sessionReadings,
+                        graphReadings = graphReadings,
                         onEnterPip = onEnterPip,
                         onEnterNightClock = onEnterNightClock
                     )
@@ -330,7 +341,10 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         designCapacityError = designCapacityError,
                         sessions = sessions,
                         dualCellEnabled = settings.dualCellEnabled,
-                        onDualCellChange = { saveSettings(settings.copy(dualCellEnabled = it)) }
+                        onDualCellChange = { saveSettings(settings.copy(dualCellEnabled = it)) },
+                        hardwareCycleCount = reading?.hardwareCycleCount,
+                        hardwareFullCapacityMah = reading?.hardwareFullCapacityMah,
+                        hardwareDesignCapacityMah = reading?.hardwareDesignCapacityMah
                     )
                     Screen.CONTROL -> ControlScreen(
                         monitoring = monitoring,
@@ -367,6 +381,8 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
 private fun ChargeScreen(
     reading: BatteryReading?,
     estimatedCapacityMah: Double?,
+    sessionReadings: List<BatteryReading>,
+    graphReadings: List<BatteryReading>,
     onEnterPip: () -> Unit,
     onEnterNightClock: () -> Unit
 ) {
@@ -415,10 +431,12 @@ private fun ChargeScreen(
             color = MaterialTheme.colorScheme.secondary
         )
     }
-    val minutesTo80 = BatteryDiagnostics.minutesToTarget(percent, 80, estimatedCapacityMah, currentMa)
-    val minutesTo100 = BatteryDiagnostics.minutesToTarget(percent, 100, estimatedCapacityMah, currentMa)
-    InfoCard("До 80%", minutesTo80?.let(::formatDuration) ?: "Недостаточно данных для прогноза")
-    InfoCard("До 100%", minutesTo100?.let(::formatDuration) ?: "Недостаточно данных для прогноза")
+    ChargingAndHealthDetails(
+        reading = reading,
+        sessionReadings = sessionReadings,
+        graphReadings = graphReadings,
+        estimatedCapacityMah = estimatedCapacityMah
+    )
     if (reading?.plugType == BatteryManager.BATTERY_PLUGGED_USB) {
         Text(
             "Система определяет подключение как USB. Если ожидалась зарядка от сетевого адаптера, проверьте кабель, разъём и блок питания.",

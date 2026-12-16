@@ -100,10 +100,14 @@ class MainActivity : ComponentActivity() {
 
     private fun enterBatteryPictureInPicture() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val params = PictureInPictureParams.Builder()
+            val builder = PictureInPictureParams.Builder()
                 .setAspectRatio(Rational(16, 9))
-                .build()
-            enterPictureInPictureMode(params)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setSeamlessResizeEnabled(true)
+                // Enter PiP only after the user taps the in-app button.
+                builder.setAutoEnterEnabled(false)
+            }
+            enterPictureInPictureMode(builder.build())
         }
     }
 }
@@ -229,7 +233,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .then(if (pipMode) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .padding(if (pipMode) 8.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(if (pipMode) 4.dp else 16.dp)
             ) {
@@ -283,16 +287,47 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
 @Composable
 private fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
     val percent = reading?.percent?.let { "$it%" } ?: "—"
-    val temperature = reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f°C", it) } ?: "—°C"
-    val power = reading?.powerWatts?.let { String.format(Locale.getDefault(), "%.1f Вт", it) } ?: "— Вт"
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center
+    val temperature = reading?.temperatureC
+        ?.let { String.format(Locale.getDefault(), "%.1f°", it) } ?: "—"
+    val power = reading?.powerWatts
+        ?.let { String.format(Locale.getDefault(), "%.1f Вт", it) } ?: "—"
+    val status = when {
+        reading == null -> "Нет данных от системы"
+        reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Заряжен"
+        reading.charging -> "Заряжается"
+        reading.plugged -> "Питание подключено"
+        else -> "Разряжается"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("АКБ  $percent", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Text(temperature, style = MaterialTheme.typography.titleMedium)
-            Text(power, style = MaterialTheme.typography.titleMedium)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("ЗАРЯД", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Text(percent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text(status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, maxLines = 1)
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("ТЕМПЕРАТУРА", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Text(temperature, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("МОЩНОСТЬ АКБ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Text(power, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
     }
 }

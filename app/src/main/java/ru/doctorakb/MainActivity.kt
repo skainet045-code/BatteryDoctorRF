@@ -400,8 +400,18 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json")) },
                         backupMessage = backupMessage,
                         onShareDiagnostics = {
-                            val report = BatteryDiagnosticReport.build(context, reading, settings, monitoring)
-                            BatteryDiagnosticReport.share(context, report)
+                            screenScope.launch {
+                                val (history, sessionHistory) = withContext(Dispatchers.IO) {
+                                    BatteryStore(context).use { store ->
+                                        val since = System.currentTimeMillis() - 24L * 60L * 60L * 1_000L
+                                        store.recentReadingsSince(since, 1_800) to store.recentSessions(100)
+                                    }
+                                }
+                                val report = BatteryDiagnosticReport.build(
+                                    context, reading, settings, monitoring, history, sessionHistory
+                                )
+                                BatteryDiagnosticReport.share(context, report)
+                            }
                         }
                     )
                     Screen.HISTORY -> HistoryScreen(

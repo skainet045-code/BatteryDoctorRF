@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,21 +25,29 @@ internal fun BatteryMetricHelpSection() {
         "Мощность на стороне АКБ" to "Оценка рассчитывается как ток батареи × напряжение батареи. Она не равна мощности на входе USB и не определяет поддержку USB-PD или Quick Charge.",
         "Здоровье и ёмкость" to "Это расчётная оценка по доступным счётчикам заряда и проектной ёмкости. Она не является заводским тестом и становится надёжнее после нескольких качественных сессий."
     )
-    var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var expanded by remember { mutableStateOf(false) }
     ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Пояснения показателей", style = MaterialTheme.typography.titleMedium)
-            explanations.forEach { (title, body) ->
-                Button(onClick = { selected = title to body }, modifier = Modifier.fillMaxWidth()) { Text(title) }
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.foundation.layout.Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Text("Пояснения показателей", style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "Свернуть" else "Показать")
+                }
+            }
+            if (expanded) {
+                explanations.forEach { (title, body) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                        Text(body, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary)
+                    }
+                }
             }
         }
-    }
-    selected?.let { (title, body) ->
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            title = { Text(title) },
-            text = { Text(body) },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Понятно") } }
-        )
     }
 }

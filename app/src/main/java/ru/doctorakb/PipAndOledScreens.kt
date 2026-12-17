@@ -94,7 +94,7 @@ internal fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
     val temperature = reading?.temperatureC
         ?.let { String.format(Locale.getDefault(), "%.1f°C", it) } ?: "—"
     val power = reading?.signedPowerWatts
-        ?.let { String.format(Locale.getDefault(), "%+.1f Вт", it) } ?: "—"
+        ?.let { String.format(Locale.getDefault(), "%.1f Вт", it) } ?: "—"
     Row(
         modifier = Modifier.fillMaxSize().background(Color.Black)
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -105,14 +105,14 @@ internal fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
         fun Metric(label: String, value: String, modifier: Modifier = Modifier) {
             Column(modifier = modifier, verticalArrangement = Arrangement.Center) {
                 Text(label, fontSize = 10.sp, color = Color.LightGray,
-                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                    maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+                Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             }
         }
-        Metric("Заряд", percent, Modifier.weight(1f))
-        Metric("Темп.", temperature, Modifier.weight(1f))
-        Metric("Мощность", power, Modifier.weight(1.15f))
+        Metric("Заряд", percent, Modifier.weight(0.85f))
+        Metric("Темп.", temperature, Modifier.weight(1.05f))
+        Metric("Мощн.", power, Modifier.weight(1.1f))
     }
 }
 

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -463,15 +465,33 @@ private fun ChargeScreen(
     InfoCard("Источник питания", reading?.chargerTypeLabel ?: "Нет данных")
     InfoCard("Состояние батареи", reading?.batteryHealthLabel ?: "Нет данных")
     reading?.technology?.let { InfoCard("Химия / технология", it) }
-    InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
-    InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
     val currentMa = reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }
-    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%+.0f мА", it) } ?: "Нет достоверного тока")
-    InfoCard(
-        "Мощность на стороне АКБ",
-        reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
-            ?: "Нет достоверного показания"
-    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChargeMetricCard(
+            "Ток батареи",
+            currentMa?.let { String.format(Locale.getDefault(), "%+.0f мА", it) } ?: "Нет достоверного тока",
+            Modifier.weight(1f)
+        )
+        ChargeMetricCard(
+            "Мощность АКБ",
+            reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
+                ?: "Нет достоверного показания",
+            Modifier.weight(1f)
+        )
+    }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChargeMetricCard(
+            "Напряжение",
+            reading?.voltageMilliVolts?.let { String.format(Locale.getDefault(), "%.3f В", it / 1_000.0) }
+                ?: "Нет данных",
+            Modifier.weight(1f)
+        )
+        ChargeMetricCard(
+            "Температура",
+            reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "Нет данных",
+            Modifier.weight(1f)
+        )
+    }
     BatteryMetricHelpSection()
     if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
         currentMa == null
@@ -501,6 +521,20 @@ private fun ChargeScreen(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
+}
+
+@Composable
+private fun ChargeMetricCard(title: String, value: String, modifier: Modifier = Modifier) {
+    ElevatedCard(modifier) {
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary, maxLines = 1, softWrap = false)
+            Text(value, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 @Composable
@@ -560,11 +594,26 @@ private fun ControlScreen(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.AUTO)) }, enabled = settings.currentUnit != CurrentUnit.AUTO) { Text("Авто") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MILLIAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MILLIAMPS) { Text("мА") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MICROAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MICROAMPS) { Text("мкА") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.DIVIDE_BY_TEN)) }, enabled = settings.currentUnit != CurrentUnit.DIVIDE_BY_TEN) { Text("÷10") }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.AUTO)) },
+            enabled = settings.currentUnit != CurrentUnit.AUTO, modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+        ) { Text("Авто", maxLines = 1, softWrap = false) }
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MILLIAMPS)) },
+            enabled = settings.currentUnit != CurrentUnit.MILLIAMPS, modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+        ) { Text("мА", maxLines = 1, softWrap = false) }
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MICROAMPS)) },
+            enabled = settings.currentUnit != CurrentUnit.MICROAMPS, modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+        ) { Text("мкА", maxLines = 1, softWrap = false) }
+        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.DIVIDE_BY_TEN)) },
+            enabled = settings.currentUnit != CurrentUnit.DIVIDE_BY_TEN, modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+        ) { Text("÷10", maxLines = 1, softWrap = false) }
     }
     ManufacturerProfileSelector(
         selectedProfile = settings.manufacturerProfile,
@@ -592,21 +641,21 @@ private fun ControlScreen(
     Text("Оповещать при заряде " + settings.lowBatteryPercent + "% или ниже")
     Slider(value = settings.lowBatteryPercent.toFloat(),
         onValueChange = { onSettingsChange(settings.copy(lowBatteryPercent = it.toInt())) },
-        valueRange = 5f..50f, steps = 44, enabled = settings.lowBatteryEnabled)
+        valueRange = 5f..50f, steps = 0, enabled = settings.lowBatteryEnabled)
     AlertSwitch("Предел зарядки", settings.highChargeEnabled) {
         onSettingsChange(settings.copy(highChargeEnabled = it))
     }
     Text("Оповещать при достижении " + settings.highChargePercent + "%")
     Slider(value = settings.highChargePercent.toFloat(),
         onValueChange = { onSettingsChange(settings.copy(highChargePercent = it.toInt())) },
-        valueRange = 50f..100f, steps = 49, enabled = settings.highChargeEnabled)
+        valueRange = 50f..100f, steps = 0, enabled = settings.highChargeEnabled)
     AlertSwitch("Высокая температура", settings.highTemperatureEnabled) {
         onSettingsChange(settings.copy(highTemperatureEnabled = it))
     }
     Text("Оповещать от " + settings.highTemperatureC + " °C")
     Slider(value = settings.highTemperatureC.toFloat(),
         onValueChange = { onSettingsChange(settings.copy(highTemperatureC = it.toInt())) },
-        valueRange = 35f..60f, steps = 24, enabled = settings.highTemperatureEnabled)
+        valueRange = 35f..60f, steps = 0, enabled = settings.highTemperatureEnabled)
     AlertSwitch("Полная зарядка", settings.fullChargeEnabled) {
         onSettingsChange(settings.copy(fullChargeEnabled = it))
     }

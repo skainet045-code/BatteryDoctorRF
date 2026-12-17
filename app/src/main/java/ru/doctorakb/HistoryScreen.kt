@@ -328,9 +328,9 @@ private fun CableTestPanel(
 
 private enum class HistoryFilter(val label: String) {
     ALL("Все"),
-    CHARGE_SESSIONS("Сессии зарядки"),
+    CHARGE_SESSIONS("Зарядки"),
     CABLE_TESTS("Кабель"),
-    USB_TESTER("USB-тестер")
+    USB_TESTER("USB")
 }
 
 @Composable
@@ -413,7 +413,14 @@ internal fun HistoryScreen(
                             Text("Итог циклов и износа будет рассчитан после отключения питания.")
                         }
                         session.maxTemperatureC?.let { Text("Максимальная температура: $it °C") }
-                        session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: $it мВт") }
+                        session.peakPowerMilliWatts?.let {
+                            Text(
+                                "Пиковая мощность батареи: " +
+                                    String.format(Locale.getDefault(), "%.2f Вт", it / 1_000.0),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                         session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: ${it.toInt()} мА·ч") }
                     }
                 }

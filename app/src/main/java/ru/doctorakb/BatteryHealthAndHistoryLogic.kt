@@ -24,6 +24,8 @@ enum class ChargerKind(val label: String) {
     AC("Обычная зарядка (AC)"),
     SLOW_USB("Низкий ток зарядки через USB (причина не определена)"),
     WIRELESS("Беспроводная зарядка (Qi)"),
+    FULL("Аккумулятор полностью заряжен"),
+    PAUSED("Питание подключено, зарядка приостановлена"),
     UNKNOWN("Тип зарядки не определён")
 }
 
@@ -80,13 +82,24 @@ object BatteryHealthAndHistoryLogic {
 
     fun chargerKind(reading: BatteryReading): ChargerKind {
         if (!reading.plugged) return ChargerKind.UNKNOWN
+        when (reading.status) {
+            BatteryManager.BATTERY_STATUS_FULL -> return ChargerKind.FULL
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> return ChargerKind.PAUSED
+            BatteryManager.BATTERY_STATUS_CHARGING -> Unit
+            else -> return ChargerKind.UNKNOWN
+        }
         if (reading.plugType == BatteryManager.BATTERY_PLUGGED_WIRELESS) return ChargerKind.WIRELESS
+        val current = reading.positiveChargingCurrentMilliAmps?.takeIf { it.isFinite() && it > 0.0 }
+        if (current == null) return if (reading.plugType == BatteryManager.BATTERY_PLUGGED_AC) {
+            ChargerKind.AC
+        } else {
+            ChargerKind.UNKNOWN
+        }
         if ((reading.powerWatts ?: 0.0) > FAST_CHARGE_WATTS) return ChargerKind.FAST
-        val current = abs(reading.normalizedCurrentMilliAmps ?: 0.0)
+        if (reading.plugType == BatteryManager.BATTERY_PLUGGED_AC) return ChargerKind.AC
         if (reading.plugType == BatteryManager.BATTERY_PLUGGED_USB && current < SLOW_USB_CURRENT_MA) {
             return ChargerKind.SLOW_USB
         }
-        if (reading.plugType == BatteryManager.BATTERY_PLUGGED_AC) return ChargerKind.AC
         return ChargerKind.UNKNOWN
     }
 

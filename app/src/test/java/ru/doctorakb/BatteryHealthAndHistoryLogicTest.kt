@@ -62,12 +62,41 @@ class BatteryHealthAndHistoryLogicTest {
             BatteryHealthAndHistoryLogic.chargerKind(reading(1_000L))
         )
         assertEquals(
+            ChargerKind.AC,
+            BatteryHealthAndHistoryLogic.chargerKind(reading(1_000L).copy(currentMicroAmps = null))
+        )
+        assertEquals(
+            ChargerKind.AC,
+            BatteryHealthAndHistoryLogic.chargerKind(reading(-3_000L))
+        )
+        assertEquals(
+            ChargerKind.UNKNOWN,
+            BatteryHealthAndHistoryLogic.chargerKind(reading(-3_000L, plugType = BatteryManager.BATTERY_PLUGGED_USB))
+        )
+        assertEquals(
             ChargerKind.SLOW_USB,
             BatteryHealthAndHistoryLogic.chargerKind(
                 reading(500L, plugType = BatteryManager.BATTERY_PLUGGED_USB)
             )
         )
         assertFalse(ChargerKind.SLOW_USB.label.contains("кабель", ignoreCase = true))
+    }
+
+
+    @Test
+    fun chargerClassificationRequiresActiveChargingStatus() {
+        assertEquals(ChargerKind.FULL, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_FULL)
+        ))
+        assertEquals(ChargerKind.PAUSED, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_NOT_CHARGING)
+        ))
+        assertEquals(ChargerKind.UNKNOWN, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_DISCHARGING)
+        ))
+        assertEquals(ChargerKind.UNKNOWN, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_UNKNOWN)
+        ))
     }
 
     @Test

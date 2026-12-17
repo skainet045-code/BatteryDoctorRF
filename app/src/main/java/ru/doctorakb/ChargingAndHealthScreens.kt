@@ -154,6 +154,34 @@ internal fun ChargingAndHealthDetails(
             }
         }
     }
+
+    val temperatureTrend = remember(graphReadings, reading?.recordedAt) {
+        BatteryTemperatureTrend.assess(graphReadings + listOfNotNull(reading), System.currentTimeMillis())
+    }
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Температура за последние 3 минуты", style = MaterialTheme.typography.titleMedium)
+            if (temperatureTrend == null) {
+                Text(
+                    "Для оценки нужны минимум 3 реальных замера с интервалом не менее минуты. Включите мониторинг; пропущенные показания не заменяются.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else {
+                Text(temperatureTrend.label, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    String.format(Locale.getDefault(), "%.1f °C → %.1f °C (%+.1f °C)",
+                        temperatureTrend.startC, temperatureTrend.endC, temperatureTrend.deltaC)
+                )
+                Text(
+                    "Замеров: ${temperatureTrend.sampleCount} · период: ${temperatureTrend.spanMillis / 1_000L} с",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+    }
+
 }
 
 @Composable

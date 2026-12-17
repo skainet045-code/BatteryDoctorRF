@@ -129,6 +129,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class DashboardSnapshot(
+    val sessions: List<ChargeSession>,
+    val capacity: BatteryHealthEstimate?,
+    val latestReading: BatteryReading?,
+    val sessionReadings: List<BatteryReading>,
+    val graphReadings: List<BatteryReading>,
+    val observedDischargeCycles: Double?
+)
+
 private enum class Screen(val title: String) {
     CHARGE("Зарядка"),
     HEALTH("Здоровье АКБ"),
@@ -148,6 +157,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     var estimatedCapacity by remember { mutableStateOf<BatteryHealthEstimate?>(null) }
     var sessionReadings by remember { mutableStateOf(emptyList<BatteryReading>()) }
     var graphReadings by remember { mutableStateOf(emptyList<BatteryReading>()) }
+    var observedDischargeCycles by remember { mutableStateOf(0.0) }
     var settings by remember { mutableStateOf(BatteryAlertSettings.load(context)) }
     val cableRepository = remember(context) { CableTestRepository(context) }
     var cableRecords by remember { mutableStateOf(cableRepository.load()) }
@@ -249,6 +259,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     LaunchedEffect(context) {
+        var lastObservedCyclesRefreshAt = 0L
         if (BatteryAlertSettings.designCapacityMah(context) == null) {
             val detected = withContext(Dispatchers.IO) { BatteryCapacityProvider.getBatteryCapacityMah(context) }
             if (detected != null && BatteryAlertSettings.designCapacityMah(context) == null) {
@@ -259,21 +270,29 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         while (true) {
             reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
             val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
+            val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
             val data = withContext(Dispatchers.IO) {
                 BatteryStore(context).use { store ->
-                    Triple(
-                        store.recentSessions(100),
-                        store.estimatedCapacityMah(reading),
-                        Triple(store.latestReading(), store.currentSessionReadings(), store.recentReadingsSince(windowStart))
+                    DashboardSnapshot(
+                        sessions = store.recentSessions(100),
+                        capacity = store.estimatedCapacityMah(reading),
+                        latestReading = store.latestReading(),
+                        sessionReadings = store.currentSessionReadings(),
+                        graphReadings = store.recentReadingsSince(windowStart),
+                        observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
                     )
                 }
             }
-            sessions = data.first
+            sessions = data.sessions
             idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
-            estimatedCapacity = data.second
-            if (reading == null) reading = data.third.first
-            sessionReadings = data.third.second
-            graphReadings = data.third.third
+            estimatedCapacity = data.capacity
+            if (reading == null) reading = data.latestReading
+            sessionReadings = data.sessionReadings
+            graphReadings = data.graphReadings
+            data.observedDischargeCycles?.let {
+                observedDischargeCycles = it
+                lastObservedCyclesRefreshAt = System.currentTimeMillis()
+            }
             monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
             notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -348,6 +367,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         sessions = sessions,
                         dualCellEnabled = settings.dualCellEnabled,
                         onDualCellChange = { saveSettings(settings.copy(dualCellEnabled = it)) },
+                        observedDischargeCycles = observedDischargeCycles,
                         hardwareCycleCount = reading?.hardwareCycleCount,
                         hardwareFullCapacityMah = reading?.hardwareFullCapacityMah,
                         hardwareDesignCapacityMah = reading?.hardwareDesignCapacityMah
@@ -378,7 +398,11 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         onSettingsChange = { saveSettings(it) },
                         onExportBackup = { exportBackupLauncher.launch("doctor-akb-backup.json") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/json")) },
-                        backupMessage = backupMessage
+                        backupMessage = backupMessage,
+                        onShareDiagnostics = {
+                            val report = BatteryDiagnosticReport.build(context, reading, settings, monitoring)
+                            BatteryDiagnosticReport.share(context, report)
+                        }
                     )
                     Screen.HISTORY -> HistoryScreen(
                         sessions, idleSessions, cableRecords, usbTesterRecords,
@@ -438,6 +462,7 @@ private fun ChargeScreen(
         reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
             ?: "Нет достоверного показания"
     )
+    BatteryMetricHelpSection()
     if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
         currentMa == null
     ) {
@@ -482,9 +507,17 @@ private fun ControlScreen(
     onSettingsChange: (BatteryAlertSettings) -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
-    backupMessage: String?
+    backupMessage: String?,
+    onShareDiagnostics: () -> Unit
 ) {
     Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
+    Text("Диагностический отчёт", style = MaterialTheme.typography.titleLarge)
+    Text(
+        "Сводка технических параметров устройства и доступности датчиков. Отчёт формируется локально и передаётся только после вашего нажатия.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
+    Button(onClick = onShareDiagnostics) { Text("Поделиться диагностическим отчётом") }
     Text("Резервная копия", style = MaterialTheme.typography.titleLarge)
     Text(
         "Экспорт и восстановление истории, измерений и настроек в JSON (до 20 000 замеров и 2 000 сессий). Импорт заменяет текущие локальные данные.",

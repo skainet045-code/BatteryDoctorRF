@@ -18,6 +18,7 @@ internal fun HealthScreen(
     sessions: List<ChargeSession>,
     dualCellEnabled: Boolean,
     onDualCellChange: (Boolean) -> Unit,
+    observedDischargeCycles: Double = 0.0,
     hardwareCycleCount: Int? = null,
     hardwareFullCapacityMah: Int? = null,
     hardwareDesignCapacityMah: Int? = null
@@ -79,6 +80,12 @@ internal fun HealthScreen(
         singleLine = true
     )
     Button(onClick = onSaveDesignCapacity) { Text("Сохранить ёмкость") }
+    InfoCard("Наблюдаемый расход циклов (нижняя оценка)", formatCycles(observedDischargeCycles))
+    Text(
+        "Учитываются последние 100 000 сохранённых точек и только реальные последовательные замеры разряда с небольшими интервалами. Пропущенные периоды не восстанавливаются, поэтому это нижняя оценка, а не полный счётчик циклов.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
     InfoCard(
         "Аппаратные циклы батареи",
         hardwareCycleCount?.toString() ?: "Данные не предоставляются прошивкой"

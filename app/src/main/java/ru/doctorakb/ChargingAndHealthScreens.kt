@@ -1,6 +1,8 @@
 package ru.doctorakb
 
 import android.os.BatteryManager
+import android.content.Intent
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,14 +10,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -84,11 +89,15 @@ internal fun ChargingAndHealthDetails(
             System.currentTimeMillis() - 15L * 60L * 1_000L
         )
     }
+    val temperatureTrend = remember(liveGraphSamples, reading?.recordedAt) {
+        TemperatureTrendMath.evaluate(liveGraphSamples, System.currentTimeMillis())
+    }
 
     InfoCard(
         "Тип подключения",
         reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it).label } ?: "Нет данных"
     )
+    TemperatureTrendCard(temperatureTrend)
     if (reading?.charging == true) {
         InfoCard("Оценка времени до 80%", forecast80?.let(::formatBatteryDuration) ?: "Недостаточно данных")
         InfoCard(
@@ -153,6 +162,104 @@ internal fun ChargingAndHealthDetails(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
+            }
+        }
+    }
+    BatteryMetricGuide()
+    DiagnosticReportCard(reading)
+}
+
+@Composable
+private fun TemperatureTrendCard(trend: TemperatureTrend?) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Температура за 3 минуты", style = MaterialTheme.typography.titleMedium)
+            Text(
+                trend?.direction?.label ?: "Недостаточно данных для оценки тренда",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            if (trend != null) {
+                Text(
+                    String.format(Locale.getDefault(), "Изменение %.1f °C · %.2f °C/мин · %d замеров",
+                        trend.changeC, trend.degreesPerMinute, trend.sampleCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            } else {
+                Text(
+                    "Нужно не менее четырёх реальных показаний за 2,5 минуты без длинных пропусков. Значения не интерполируются.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatteryMetricGuide() {
+    var selected by remember { mutableStateOf<BatteryMetricExplanation?>(null) }
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Что означают показатели?", style = MaterialTheme.typography.titleMedium)
+            BatteryMetricExplanation.entries.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { metric ->
+                        TextButton(onClick = { selected = metric }) {
+                            Text(metric.title, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    selected?.let { metric ->
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(metric.title) },
+            text = { Text(metric.description) },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Понятно") } }
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticReportCard(reading: BatteryReading?) {
+    val context = LocalContext.current
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Диагностический отчёт", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Отчёт содержит модель устройства, версию Android и доступность датчиков. Он создаётся только по нажатию и передаётся через системное меню. Идентификаторы и история измерений не включаются.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            Button(onClick = {
+                val packageInfo = runCatching {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull() ?: "неизвестна"
+                val snapshot = BatteryDiagnosticSnapshot(
+                    manufacturer = Build.MANUFACTURER.orEmpty(),
+                    model = Build.MODEL.orEmpty(),
+                    androidRelease = Build.VERSION.RELEASE.orEmpty(),
+                    sdkInt = Build.VERSION.SDK_INT,
+                    appVersion = packageInfo,
+                    monitoringEnabled = BatteryAlertSettings.isMonitoringEnabled(context),
+                    batterySensorAvailable = reading != null,
+                    currentAvailable = reading?.normalizedCurrentMilliAmps != null,
+                    voltageAvailable = reading?.voltageMilliVolts != null,
+                    temperatureAvailable = reading?.temperatureC != null,
+                    chargeCounterAvailable = reading?.chargeCounterMicroAh != null
+                )
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Диагностический отчёт — Доктор АКБ")
+                    putExtra(Intent.EXTRA_TEXT, BatteryDiagnosticReportBuilder.build(snapshot))
+                }
+                context.startActivity(Intent.createChooser(send, "Поделиться отчётом"))
+            }) {
+                Text("Создать и поделиться отчётом")
             }
         }
     }

@@ -60,9 +60,9 @@ private fun CableTestPanel(
                 secondsLeft = 29 - second
             }
             evaluation = CableTestMath.evaluate(collected, minimumSamples = 10)?.copy(
-                averagePowerWatts = readings.mapNotNull { it.powerWatts }.takeIf { it.isNotEmpty() }?.average(),
-                batteryPercent = readings.lastOrNull()?.percent,
-                temperatureC = readings.lastOrNull()?.temperatureC?.toDouble()
+                averagePowerWatts = CableTestMath.median(readings.mapNotNull { it.powerWatts }),
+                batteryPercent = CableTestMath.median(readings.mapNotNull { it.percent?.toDouble() })?.let { kotlin.math.roundToInt(it) },
+                temperatureC = CableTestMath.median(readings.mapNotNull { it.temperatureC?.toDouble() })
             )
             running = false
         }
@@ -275,8 +275,36 @@ private fun CableTestPanel(
     }
 
     if (records.isNotEmpty()) {
-        Text("Сравнение сохранённых результатов", style = MaterialTheme.typography.titleMedium)
-        records.forEachIndexed { index, record ->
+        val comparison = CableTestMath.compareChargeKits(records, System.currentTimeMillis())
+        Text("Сравнение повторных замеров", style = MaterialTheme.typography.titleMedium)
+        if (comparison == null) {
+            Text(
+                "Автоматическое сравнение появится, когда для двух или более комплектов будет сохранено минимум по два результата за последние 2 часа. Для всех замеров нужны данные заряда и температуры АКБ; общий разброс заряда должен быть не более 5 п.п., температуры — не более 3 °C.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        } else {
+            Text(
+                "Сортировка выполнена по медианному току на стороне АКБ. Стабильность показана отдельно и не определяет победителя. Это сравнение поведения телефона в этих условиях, а не измерение USB-тока и не доказательство неисправности кабеля или адаптера.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            comparison.forEachIndexed { index, item ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${index + 1}. ${item.name}", fontWeight = FontWeight.SemiBold)
+                        Text(String.format(Locale.getDefault(), "Медианный ток АКБ: %.0f мА", item.medianCurrentMa), style = MaterialTheme.typography.titleMedium)
+                        Text(String.format(Locale.getDefault(), "Диапазон тока: %.0f–%.0f мА · повторов: %d", item.minCurrentMa, item.maxCurrentMa, item.repetitionCount))
+                        Text(String.format(Locale.getDefault(), "Медианная стабильность: %.0f%% · заряд: %.1f%% · температура: %.1f °C", item.medianStabilityPercent, item.medianBatteryPercent, item.medianTemperatureC))
+                        item.medianPowerWatts?.let {
+                            Text(String.format(Locale.getDefault(), "Медианная мощность АКБ: %.2f Вт · записей мощности: %d", it, item.powerSampleCount))
+                        }
+                    }
+                }
+            }
+        }
+        Text("Все сохранённые результаты", style = MaterialTheme.typography.titleMedium)
+        CableTestMath.rank(records).forEachIndexed { index, record ->
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${index + 1}. ${record.name}", fontWeight = FontWeight.SemiBold)

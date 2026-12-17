@@ -57,7 +57,9 @@ internal fun ChargingAndHealthDetails(
     val averageChargingCurrent = chargingCurrents.takeIf { it.isNotEmpty() }?.average()
         ?: reading?.takeIf { it.status == BatteryManager.BATTERY_STATUS_CHARGING }
             ?.positiveChargingCurrentMilliAmps?.takeIf { it > 50.0 }
+    val dischargeWindowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
     val dischargeSamples = graphReadings.asSequence()
+        .filter { it.recordedAt >= dischargeWindowStart }
         .filter { it.status == BatteryManager.BATTERY_STATUS_DISCHARGING }
         .mapNotNull { it.normalizedCurrentMilliAmps?.takeIf { current -> current < -50.0 } }
         .toList()

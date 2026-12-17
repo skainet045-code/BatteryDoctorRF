@@ -24,7 +24,10 @@ enum class ChargerKind(val label: String) {
     AC("Обычная зарядка (AC)"),
     SLOW_USB("Низкий ток зарядки через USB (причина не определена)"),
     WIRELESS("Беспроводная зарядка (Qi)"),
-    UNKNOWN("Тип зарядки не определён")
+    FULL("Аккумулятор полностью заряжен"),
+    CONNECTED_IDLE("Питание подключено, активной зарядки нет"),
+    DISCHARGING("Работа от аккумулятора"),
+    UNKNOWN("Состояние зарядки не определено")
 }
 
 data class UsbCableLossAssessment(
@@ -79,6 +82,19 @@ object BatteryHealthAndHistoryLogic {
             .toList()
 
     fun chargerKind(reading: BatteryReading): ChargerKind {
+        when (reading.status) {
+            BatteryManager.BATTERY_STATUS_FULL -> return ChargerKind.FULL
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING ->
+                return if (reading.plugged) ChargerKind.CONNECTED_IDLE else ChargerKind.UNKNOWN
+            BatteryManager.BATTERY_STATUS_DISCHARGING ->
+                return if (!reading.plugged) ChargerKind.DISCHARGING else ChargerKind.CONNECTED_IDLE
+            BatteryManager.BATTERY_STATUS_CHARGING -> Unit
+            else -> {
+                // OEM fallback: power alone never implies charging; require clear positive battery current.
+                val current = reading.normalizedCurrentMilliAmps
+                if (!reading.plugged || current == null || current <= 50.0) return ChargerKind.UNKNOWN
+            }
+        }
         if (!reading.plugged) return ChargerKind.UNKNOWN
         if (reading.plugType == BatteryManager.BATTERY_PLUGGED_WIRELESS) return ChargerKind.WIRELESS
         if ((reading.powerWatts ?: 0.0) > FAST_CHARGE_WATTS) return ChargerKind.FAST

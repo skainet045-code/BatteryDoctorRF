@@ -49,6 +49,28 @@
         </service>
 
         <receiver
+            android:name=".BatteryTemperatureWidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/battery_temperature_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".BatteryElectricalWidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/battery_electrical_widget" />
+        </receiver>
+
+        <receiver
             android:name=".BatteryWideWidgetReceiver"
             android:exported="true">
             <intent-filter>

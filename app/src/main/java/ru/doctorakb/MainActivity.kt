@@ -258,13 +258,15 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         }
         while (true) {
             reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
-            val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
+            // Keep a week of real samples for the observed-cycle lower bound.
+            // The charging graph itself still applies its own 15-minute display window.
+            val windowStart = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1_000L
             val data = withContext(Dispatchers.IO) {
                 BatteryStore(context).use { store ->
                     Triple(
                         store.recentSessions(100),
                         store.estimatedCapacityMah(reading),
-                        Triple(store.latestReading(), store.currentSessionReadings(), store.recentReadingsSince(windowStart))
+                        Triple(store.latestReading(), store.currentSessionReadings(), store.recentReadingsSince(windowStart, 1_800))
                     )
                 }
             }
@@ -350,7 +352,8 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         onDualCellChange = { saveSettings(settings.copy(dualCellEnabled = it)) },
                         hardwareCycleCount = reading?.hardwareCycleCount,
                         hardwareFullCapacityMah = reading?.hardwareFullCapacityMah,
-                        hardwareDesignCapacityMah = reading?.hardwareDesignCapacityMah
+                        hardwareDesignCapacityMah = reading?.hardwareDesignCapacityMah,
+                        observedCycleEstimate = ObservedCycleMath.estimate(graphReadings, System.currentTimeMillis())
                     )
                     Screen.CONTROL -> ControlScreen(
                         monitoring = monitoring,

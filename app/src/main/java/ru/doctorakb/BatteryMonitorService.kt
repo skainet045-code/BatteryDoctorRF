@@ -169,6 +169,8 @@ class BatteryMonitorService : Service() {
                     getSystemService(android.app.NotificationManager::class.java)
                         .notify(BatteryNotifications.MONITOR_NOTIFICATION_ID, updated)
                     BatteryInfoWidget().updateAll(applicationContext)
+                    BatteryTemperatureWidget().updateAll(applicationContext)
+                    BatteryElectricalWidget().updateAll(applicationContext)
                     BatteryWideWidgetReceiver.requestUpdate(applicationContext)
                 }
             } catch (cancelled: CancellationException) {

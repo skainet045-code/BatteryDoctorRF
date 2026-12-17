@@ -1,4 +1,6 @@
 <resources>
     <string name="battery_widget_description">Заряд, статус и температура аккумулятора</string>
     <string name="battery_wide_widget_description">Монитор АКБ: заряд, ток, напряжение и температура</string>
+    <string name="battery_temperature_widget_description">Температура аккумулятора и её трёхминутный тренд</string>
+    <string name="battery_electrical_widget_description">Ток, напряжение и мощность на стороне аккумулятора</string>
 </resources>

@@ -20,7 +20,8 @@ internal fun HealthScreen(
     onDualCellChange: (Boolean) -> Unit,
     hardwareCycleCount: Int? = null,
     hardwareFullCapacityMah: Int? = null,
-    hardwareDesignCapacityMah: Int? = null
+    hardwareDesignCapacityMah: Int? = null,
+    observedCycleEstimate: ObservedCycleEstimate? = null
 ) {
     val effectiveEstimatedCapacity = BatteryDiagnostics.effectiveCapacityMah(estimate?.capacityMah, dualCellEnabled)
     val effectiveDesignCapacity = BatteryDiagnostics.effectiveCapacityMah(designCapacityText.toIntOrNull()?.toDouble(), dualCellEnabled)?.toInt()
@@ -93,6 +94,21 @@ internal fun HealthScreen(
     )
     InfoCard("Использовано циклов (100 последних сессий)", formatCycles(sessions.sumOf { it.usedCycles }))
     InfoCard("Взвешенный износ (100 последних сессий)", formatCycles(sessions.sumOf { it.weightedWear }))
+    InfoCard(
+        "Наблюдаемый расход циклов (нижняя оценка за 7 дней)",
+        observedCycleEstimate?.let {
+            String.format(
+                java.util.Locale.getDefault(),
+                "%.2f экв. цикла · %.1f%% наблюдаемого разряда · %d замеров",
+                it.lowerBoundCycles, it.observedDischargePercent, it.sampleCount
+            )
+        } ?: "Недостаточно непрерывных данных разряда"
+    )
+    Text(
+        "Наблюдаемая оценка учитывает только сохранённые интервалы разряда при включённом мониторинге. Она не заменяет аппаратный счётчик и обычно занижает фактический расход.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
     Text(
         "Значения циклов и износа рассчитываются по диапазонам уровня заряда. Оценка ёмкости — приблизительная " +
             "и доступна только при наличии счётчика заряда в Android; она не является заводской диагностикой.",

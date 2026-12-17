@@ -61,8 +61,13 @@ private fun CableTestPanel(
             }
             evaluation = CableTestMath.evaluate(collected, minimumSamples = 10)?.copy(
                 averagePowerWatts = CableTestMath.median(readings.mapNotNull { it.powerWatts }),
-                batteryPercent = CableTestMath.median(readings.mapNotNull { it.percent?.toDouble() })?.let { kotlin.math.roundToInt(it) },
-                temperatureC = CableTestMath.median(readings.mapNotNull { it.temperatureC?.toDouble() })
+                batteryPercent = readings.mapNotNull { it.percent?.toDouble() }
+                    .takeIf { it.size >= maxOf(10, (readings.size + 1) / 2) }
+                    ?.let { CableTestMath.median(it) }
+                    ?.let { Math.round(it).toInt() },
+                temperatureC = readings.mapNotNull { it.temperatureC?.toDouble() }
+                    .takeIf { it.size >= maxOf(10, (readings.size + 1) / 2) }
+                    ?.let { CableTestMath.median(it) }
             )
             running = false
         }

@@ -87,6 +87,18 @@ class CableTestMathTest {
     }
 
     @Test
+    fun requiresComparableBatteryMetadataForEveryRepetition() {
+        val now = 1_765_000_000_000L
+        val records = listOf(
+            record("Alpha", 1_800.0, 95, 50, 25.0, now - 40_000),
+            record("Alpha", 1_900.0, 95, 50, 25.0, now - 30_000),
+            record("Beta", 2_000.0, 95, 50, 25.0, now - 20_000),
+            record("Beta", 2_100.0, 95, 50, 25.0, now - 10_000).copy(batteryPercent = null)
+        )
+        assertNull(CableTestMath.compareChargeKits(records, now))
+    }
+
+    @Test
     fun suppliesDefaultNameForEmptyNameAndRejectsInvalidResults() {
         assertEquals("Замер от ", CableTestMath.createRecord("", 1_000.0, 90, 30, 1_765_000_000_000L)?.name?.take(9))
         assertNull(CableTestMath.createRecord("Cable", 0.0, 90, 30, 1L))

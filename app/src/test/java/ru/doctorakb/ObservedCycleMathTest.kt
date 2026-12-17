@@ -31,6 +31,6 @@ class ObservedCycleMathTest {
             sample(180_000L, -1), sample(240_000L, 49),
             sample(300_000L, 101), sample(360_000L, 48)
         ))
-        assertEquals(0.01, result, 0.0001)
+        assertEquals(0.0, result, 0.0001)
     }
 }

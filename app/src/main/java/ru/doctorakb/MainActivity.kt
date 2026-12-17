@@ -506,7 +506,6 @@ private fun ControlScreen(
     onShareDiagnostics: () -> Unit
 ) {
     Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
-    Text("Резервная копия", style = MaterialTheme.typography.titleLarge)
     Text("Диагностический отчёт", style = MaterialTheme.typography.titleLarge)
     Text(
         "Сводка технических параметров устройства и доступности датчиков. Отчёт формируется локально и передаётся только после вашего нажатия.",
@@ -514,6 +513,7 @@ private fun ControlScreen(
         color = MaterialTheme.colorScheme.secondary
     )
     Button(onClick = onShareDiagnostics) { Text("Поделиться диагностическим отчётом") }
+    Text("Резервная копия", style = MaterialTheme.typography.titleLarge)
     Text(
         "Экспорт и восстановление истории, измерений и настроек в JSON (до 20 000 замеров и 2 000 сессий). Импорт заменяет текущие локальные данные.",
         style = MaterialTheme.typography.bodySmall,

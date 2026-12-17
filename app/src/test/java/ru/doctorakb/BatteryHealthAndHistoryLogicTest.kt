@@ -66,6 +66,14 @@ class BatteryHealthAndHistoryLogicTest {
             BatteryHealthAndHistoryLogic.chargerKind(reading(1_000L).copy(currentMicroAmps = null))
         )
         assertEquals(
+            ChargerKind.AC,
+            BatteryHealthAndHistoryLogic.chargerKind(reading(-3_000L))
+        )
+        assertEquals(
+            ChargerKind.UNKNOWN,
+            BatteryHealthAndHistoryLogic.chargerKind(reading(-3_000L, plugType = BatteryManager.BATTERY_PLUGGED_USB))
+        )
+        assertEquals(
             ChargerKind.SLOW_USB,
             BatteryHealthAndHistoryLogic.chargerKind(
                 reading(500L, plugType = BatteryManager.BATTERY_PLUGGED_USB)

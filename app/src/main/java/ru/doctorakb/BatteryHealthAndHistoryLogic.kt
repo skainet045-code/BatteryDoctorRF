@@ -89,10 +89,14 @@ object BatteryHealthAndHistoryLogic {
             else -> return ChargerKind.UNKNOWN
         }
         if (reading.plugType == BatteryManager.BATTERY_PLUGGED_WIRELESS) return ChargerKind.WIRELESS
+        val current = reading.positiveChargingCurrentMilliAmps?.takeIf { it.isFinite() && it > 0.0 }
+        if (current == null) return if (reading.plugType == BatteryManager.BATTERY_PLUGGED_AC) {
+            ChargerKind.AC
+        } else {
+            ChargerKind.UNKNOWN
+        }
         if ((reading.powerWatts ?: 0.0) > FAST_CHARGE_WATTS) return ChargerKind.FAST
         if (reading.plugType == BatteryManager.BATTERY_PLUGGED_AC) return ChargerKind.AC
-        val current = reading.positiveChargingCurrentMilliAmps?.takeIf { it.isFinite() && it > 0.0 }
-            ?: return ChargerKind.UNKNOWN
         if (reading.plugType == BatteryManager.BATTERY_PLUGGED_USB && current < SLOW_USB_CURRENT_MA) {
             return ChargerKind.SLOW_USB
         }

@@ -60,18 +60,23 @@ private fun CableTestPanel(
                 secondsLeft = 29 - second
             }
             evaluation = CableTestMath.evaluate(collected, minimumSamples = 10)?.copy(
-                averagePowerWatts = readings.mapNotNull { it.powerWatts }.takeIf { it.isNotEmpty() }?.average(),
-                batteryPercent = readings.lastOrNull()?.percent,
-                temperatureC = readings.lastOrNull()?.temperatureC?.toDouble()
+                averagePowerWatts = CableTestMath.median(readings.mapNotNull { it.powerWatts }),
+                batteryPercent = readings.mapNotNull { it.percent?.toDouble() }
+                    .takeIf { it.size >= maxOf(10, (readings.size + 1) / 2) }
+                    ?.let { CableTestMath.median(it) }
+                    ?.let { Math.round(it).toInt() },
+                temperatureC = readings.mapNotNull { it.temperatureC?.toDouble() }
+                    .takeIf { it.size >= maxOf(10, (readings.size + 1) / 2) }
+                    ?.let { CableTestMath.median(it) }
             )
             running = false
         }
     }
 
     if (showCableTests) {
-    Text("Тест кабеля и зарядного устройства", style = MaterialTheme.typography.titleLarge)
+    Text("Сравнение зарядных комплектов по данным АКБ", style = MaterialTheme.typography.titleLarge)
     Text(
-        "Измерение длится 30 секунд. Сравнивайте результаты на одном телефоне при одинаковом уровне заряда и температуре.",
+        "USB-тестер не нужен. Телефон за 30 секунд записывает ток и мощность на стороне АКБ. Для честного сравнения проверяйте каждый комплект на одном телефоне: экран выключен, одинаковые приложения закрыты, заряд примерно в одном диапазоне (например, 30–60%), температура АКБ отличается не более чем на 3 °C. Назовите каждый комплект и сохраните результат. Повторите замеры 2–3 раза. Это сравнение поведения зарядки на стороне батареи, а не прямой диагноз кабеля или блока.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
@@ -149,6 +154,21 @@ private fun CableTestPanel(
                 }
             }
         }
+        BatteryHealthAndHistoryLogic.assessUsbAdapter(usbTesterRecords)?.let { assessment ->
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Проверка блока питания по USB-тестеру", fontWeight = FontWeight.SemiBold)
+                    Text(String.format(Locale.getDefault(), "Изменение напряжения: %.2f%% · диапазон: %.2f–%.2f В", assessment.voltageVariationPercent, assessment.minVoltageV, assessment.maxVoltageV), style = MaterialTheme.typography.titleMedium)
+                    Text(String.format(Locale.getDefault(), "Разброс нагрузки: %.2f А · точек: %d", assessment.currentRangeA, assessment.sampleCount))
+                    Text(assessment.verdict, fontWeight = FontWeight.SemiBold)
+                    Text("Оценка относится только к стабильности выхода адаптера в измеренном диапазоне нагрузки. Номинальная мощность, поддержка USB-PD/QC, нагрев и безопасность электрической изоляции этим тестом не подтверждаются.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        } ?: Text(
+            "Для оценки блока питания добавьте минимум три замера USB-тестером непосредственно на выходе адаптера, при разных уровнях нагрузки и в одном режиме напряжения. Измерения телефона для этого не подходят.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
         UsbTesterMeasurement.compare(usbTesterRecords)?.let { comparison ->
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -260,8 +280,36 @@ private fun CableTestPanel(
     }
 
     if (records.isNotEmpty()) {
-        Text("Сравнение сохранённых результатов", style = MaterialTheme.typography.titleMedium)
-        records.forEachIndexed { index, record ->
+        val comparison = CableTestMath.compareChargeKits(records, System.currentTimeMillis())
+        Text("Сравнение повторных замеров", style = MaterialTheme.typography.titleMedium)
+        if (comparison == null) {
+            Text(
+                "Автоматическое сравнение появится, когда для двух или более комплектов будет сохранено минимум по два результата за последние 2 часа. Для всех замеров нужны данные заряда и температуры АКБ; общий разброс заряда должен быть не более 5 п.п., температуры — не более 3 °C.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        } else {
+            Text(
+                "Сортировка выполнена по медианному току на стороне АКБ. Стабильность показана отдельно и не определяет победителя. Это сравнение поведения телефона в этих условиях, а не измерение USB-тока и не доказательство неисправности кабеля или адаптера.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            comparison.forEachIndexed { index, item ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${index + 1}. ${item.name}", fontWeight = FontWeight.SemiBold)
+                        Text(String.format(Locale.getDefault(), "Медианный ток АКБ: %.0f мА", item.medianCurrentMa), style = MaterialTheme.typography.titleMedium)
+                        Text(String.format(Locale.getDefault(), "Диапазон тока: %.0f–%.0f мА · повторов: %d", item.minCurrentMa, item.maxCurrentMa, item.repetitionCount))
+                        Text(String.format(Locale.getDefault(), "Медианная стабильность: %.0f%% · заряд: %.1f%% · температура: %.1f °C", item.medianStabilityPercent, item.medianBatteryPercent, item.medianTemperatureC))
+                        item.medianPowerWatts?.let {
+                            Text(String.format(Locale.getDefault(), "Медианная мощность АКБ: %.2f Вт · записей мощности: %d", it, item.powerSampleCount))
+                        }
+                    }
+                }
+            }
+        }
+        Text("Все сохранённые результаты", style = MaterialTheme.typography.titleMedium)
+        CableTestMath.rank(records).forEachIndexed { index, record ->
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${index + 1}. ${record.name}", fontWeight = FontWeight.SemiBold)

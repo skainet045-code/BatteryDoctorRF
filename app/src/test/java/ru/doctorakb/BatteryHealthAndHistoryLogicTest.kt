@@ -70,6 +70,23 @@ class BatteryHealthAndHistoryLogicTest {
         assertFalse(ChargerKind.SLOW_USB.label.contains("кабель", ignoreCase = true))
     }
 
+
+    @Test
+    fun chargerClassificationRequiresActiveChargingStatus() {
+        assertEquals(ChargerKind.FULL, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_FULL)
+        ))
+        assertEquals(ChargerKind.PAUSED, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_NOT_CHARGING)
+        ))
+        assertEquals(ChargerKind.UNKNOWN, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_DISCHARGING)
+        ))
+        assertEquals(ChargerKind.UNKNOWN, BatteryHealthAndHistoryLogic.chargerKind(
+            reading(3_000L, status = BatteryManager.BATTERY_STATUS_UNKNOWN)
+        ))
+    }
+
     @Test
     fun chargeForecastAppliesCvSlowdownOnlyAboveEightyPercent() {
         assertEquals(

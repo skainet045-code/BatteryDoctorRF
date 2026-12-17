@@ -43,16 +43,19 @@ class CableTestMathTest {
         val now = 1_765_000_000_000L
         val records = listOf(
             record("Alpha", 1_800.0, 95, 50, 25.0, now - 60_000),
-            record("Alpha", 2_200.0, 85, 51, 26.0, now - 30_000),
+            record("Alpha", 1_900.0, 85, 51, 26.0, now - 30_000),
+            record("Alpha", 5_000.0, 70, 52, 26.5, now - 10_000),
             record("Beta", 2_000.0, 80, 50, 25.5, now - 50_000),
-            record("Beta", 2_100.0, 90, 52, 26.5, now - 20_000)
+            record("Beta", 2_100.0, 90, 51, 26.0, now - 20_000),
+            record("Beta", 2_050.0, 85, 52, 26.5, now - 5_000)
         )
         val result = CableTestMath.compareChargeKits(records, now)!!
         assertEquals(listOf("Beta", "Alpha"), result.map { it.name })
         assertEquals(2_050.0, result.first().medianCurrentMa, 0.001)
+        assertEquals(1_900.0, result.last().medianCurrentMa, 0.001)
         assertEquals(1_800.0, result.last().minCurrentMa, 0.001)
-        assertEquals(2_200.0, result.last().maxCurrentMa, 0.001)
-        assertEquals(2, result.first().repetitionCount)
+        assertEquals(5_000.0, result.last().maxCurrentMa, 0.001)
+        assertEquals(3, result.first().repetitionCount)
     }
 
     @Test

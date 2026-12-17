@@ -1,3 +1,5 @@
+package ru.doctorakb
+
 object WidgetMetricMode {
     const val ALL = "all"
     const val CHARGE = "charge"
@@ -7,7 +9,6 @@ object WidgetMetricMode {
     const val POWER = "power"
 }
 
-package ru.doctorakb
 
 object WidgetMetricMode {
     const val ALL = "all"

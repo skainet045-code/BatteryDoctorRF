@@ -155,8 +155,8 @@ internal fun ChargingAndHealthDetails(
         }
     }
 
-    val temperatureTrend = remember(graphReadings) {
-        BatteryTemperatureTrend.assess(graphReadings, System.currentTimeMillis())
+    val temperatureTrend = remember(graphReadings, reading?.recordedAt) {
+        BatteryTemperatureTrend.assess(graphReadings + listOfNotNull(reading), System.currentTimeMillis())
     }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

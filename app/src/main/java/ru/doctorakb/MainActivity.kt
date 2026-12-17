@@ -135,7 +135,7 @@ private data class DashboardSnapshot(
     val latestReading: BatteryReading?,
     val sessionReadings: List<BatteryReading>,
     val graphReadings: List<BatteryReading>,
-    val observedDischargeCycles: Double
+    val observedDischargeCycles: Double?
 )
 
 private enum class Screen(val title: String) {
@@ -259,6 +259,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     LaunchedEffect(context) {
+        var lastObservedCyclesRefreshAt = 0L
         if (BatteryAlertSettings.designCapacityMah(context) == null) {
             val detected = withContext(Dispatchers.IO) { BatteryCapacityProvider.getBatteryCapacityMah(context) }
             if (detected != null && BatteryAlertSettings.designCapacityMah(context) == null) {
@@ -269,6 +270,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         while (true) {
             reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
             val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
+            val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
             val data = withContext(Dispatchers.IO) {
                 BatteryStore(context).use { store ->
                     DashboardSnapshot(
@@ -277,7 +279,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         latestReading = store.latestReading(),
                         sessionReadings = store.currentSessionReadings(),
                         graphReadings = store.recentReadingsSince(windowStart),
-                        observedDischargeCycles = store.observedDischargeCycles()
+                        observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
                     )
                 }
             }
@@ -287,7 +289,10 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             if (reading == null) reading = data.latestReading
             sessionReadings = data.sessionReadings
             graphReadings = data.graphReadings
-            observedDischargeCycles = data.observedDischargeCycles
+            data.observedDischargeCycles?.let {
+                observedDischargeCycles = it
+                lastObservedCyclesRefreshAt = System.currentTimeMillis()
+            }
             monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
             notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

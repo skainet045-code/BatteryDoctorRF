@@ -218,6 +218,28 @@ class BatteryStore(context: Context) :
         )
     }
 
+    /** Lower-bound estimate from consecutive, observed discharge samples only. */
+    fun observedDischargeCycles(): Double {
+        val samples = readableDatabase.rawQuery(
+            "SELECT recorded_at, percent, plugged, status FROM battery_samples WHERE percent IS NOT NULL ORDER BY recorded_at DESC LIMIT 100000",
+            null
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        ObservedCycleSample(
+                            recordedAt = cursor.getLong(0),
+                            percent = cursor.getInt(1),
+                            plugged = cursor.getInt(2) == 1,
+                            status = cursor.getInt(3)
+                        )
+                    )
+                }
+            }.asReversed()
+        }
+        return ObservedCycleMath.estimate(samples)
+    }
+
     private fun findOpenSession(db: SQLiteDatabase): OpenSession? =
         db.rawQuery(
             """

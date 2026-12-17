@@ -1,6 +1,6 @@
 # Charge Meter feature integration Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Add trustworthy charging-state classification, a 3-minute temperature trend, metric explanations, observed-cycle lower-bound estimation, a user-initiated local diagnostic report, and additional widget presentations.
 
@@ -37,10 +37,10 @@
 - Add `ChargerKind.FULL` and `ChargerKind.PAUSED` (or equivalent distinct labels).
 - Keep `chargerKind(reading: BatteryReading): ChargerKind`.
 
-- [ ] Add tests for CHARGING fast/slow, FULL, NOT_CHARGING, DISCHARGING and UNKNOWN.
-- [ ] Run the targeted JVM test and confirm the new cases fail against current behavior.
-- [ ] Change classification order: unplugged/unknown first; FULL next; non-CHARGING statuses next; wireless/AC/USB and battery-side power only for active charging.
-- [ ] Run the targeted test and full unit suite.
+- [x] Add tests for CHARGING fast/slow, FULL, NOT_CHARGING, DISCHARGING and UNKNOWN.
+- [x] Run the targeted JVM test and confirm the new cases fail against current behavior.
+- [x] Change classification order: unplugged/unknown first; FULL next; non-CHARGING statuses next; wireless/AC/USB and battery-side power only for active charging.
+- [x] Run the targeted test and full unit suite.
 
 ### Task 2: Three-minute temperature trend and explanations
 
@@ -55,11 +55,11 @@
 - `TemperatureTrend(startC: Double, endC: Double, deltaC: Double, sampleCount: Int, spanMillis: Long, label: String)`
 - `BatteryMetricHelpDialog` presents Russian explanation text for current, voltage, temperature, SOC, battery-side power and estimated capacity.
 
-- [ ] Add tests for rising/falling/stable trends, sparse samples, stale samples, duplicate timestamps, and missing temperatures.
-- [ ] Verify tests fail before implementation.
-- [ ] Implement a three-minute, timestamp-aware median trend; require at least three readings and at least 60 seconds of coverage.
-- [ ] Add a trend card to the charge/health details and tap-to-explain metric help.
-- [ ] Run targeted tests, full unit tests, debug build and lint.
+- [x] Add tests for rising/falling/stable trends, sparse samples, stale samples, duplicate timestamps, and missing temperatures.
+- [x] Verify tests fail before implementation.
+- [x] Implement a three-minute, timestamp-aware median trend; require at least three readings and at least 60 seconds of coverage.
+- [x] Add a trend card to the charge/health details and tap-to-explain metric help.
+- [x] Run targeted tests, full unit tests, debug build and lint.
 
 ### Task 3: Observed discharge-cycle lower bound
 
@@ -74,11 +74,11 @@
 - `ObservedCycleMath.estimate(readings: List<BatteryReading>, maxGapMillis: Long = 5 * 60_000L): Double`
 - `BatteryStore.observedDischargeCycles(): Double`
 
-- [ ] Add tests for continuous discharge, charging intervals, SOC rise, repeated SOC, invalid percentages, and gaps over five minutes.
-- [ ] Verify tests fail before implementation.
-- [ ] Query actual saved battery samples oldest-first and compute only observed, adjacent discharge drops.
-- [ ] Show “Наблюдаемый расход циклов (нижняя оценка)” separately from hardware cycles and session-derived wear.
-- [ ] Run targeted tests and full suite.
+- [x] Add tests for continuous discharge, charging intervals, SOC rise, repeated SOC, invalid percentages, and gaps over five minutes.
+- [x] Verify tests fail before implementation.
+- [x] Query actual saved battery samples oldest-first and compute only observed, adjacent discharge drops.
+- [x] Show “Наблюдаемый расход циклов (нижняя оценка)” separately from hardware cycles and session-derived wear.
+- [x] Run targeted tests and full suite.
 
 ### Task 4: Local diagnostic report
 
@@ -92,10 +92,10 @@
 - `BatteryDiagnosticReport.build(context, reading, settings, monitoringEnabled): String`
 - `BatteryDiagnosticReport.share(context, report)` starts ACTION_SEND chooser only after user tap.
 
-- [ ] Add tests for absent sensor values and safe report formatting.
-- [ ] Build report from Build/SDK/app version and current battery telemetry; do not include account identifiers, file paths, secrets or history contents.
-- [ ] Add an explicit “Поделиться диагностическим отчётом” action in Control.
-- [ ] Run debug build, lint and unit tests.
+- [x] Add tests for absent sensor values and safe report formatting.
+- [x] Build report from Build/SDK/app version and current battery telemetry; do not include account identifiers, file paths, secrets or history contents.
+- [x] Add an explicit “Поделиться диагностическим отчётом” action in Control.
+- [x] Run debug build, lint and unit tests.
 
 ### Task 5: Additional widget presentations
 
@@ -108,11 +108,11 @@
 - Keep existing widget IDs and defaults backward-compatible.
 - Add selectable widget metric modes for charge/current/voltage/temperature and battery-side power, all sourced from the latest persisted sample.
 
-- [ ] Add tests for widget text formatting where practical.
-- [ ] Extend existing widget configuration to choose a metric presentation; do not create duplicate update loops.
-- [ ] Preserve existing default widget appearance and click-through.
-- [ ] Confirm no manifest permissions or FGS types are added unnecessarily.
-- [ ] Run full Gradle verification and inspect CI artifact.
+- [x] Add tests for widget text formatting where practical.
+- [x] Extend existing widget configuration to choose a metric presentation; do not create duplicate update loops.
+- [x] Preserve existing default widget appearance and click-through.
+- [x] Confirm no manifest permissions or FGS types are added unnecessarily.
+- [x] Run full Gradle verification and inspect CI artifact.
 
 ### Task 6: Documentation and final verification
 
@@ -120,7 +120,13 @@
 - Modify: `PROJECT_STATUS.md`
 - Review: all touched implementation and test files.
 
-- [ ] Review all Russian strings and measurement labels.
-- [ ] Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`.
-- [ ] If local Gradle is unavailable, wait for GitHub Actions on the committed HEAD and record exact run URL/outcome in PROJECT_STATUS.md in the same commit.
-- [ ] Keep all PRs open and do not merge.
+- [x] Review all Russian strings and measurement labels.
+- [x] Run `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`.
+- [x] If local Gradle is unavailable, wait for GitHub Actions on the committed HEAD and record exact run URL/outcome in PROJECT_STATUS.md in the same commit.
+- [x] Keep all PRs open and do not merge.
+
+
+## Completion
+- All implementation tasks are complete on branch feature/charge-meter-enhancements.
+- GitHub Actions run #168 for commit e86511103c1d00d6d2e3ed80018a28894cff9f8e passed: Debug build, unit tests, lint, Release build and APK artifacts.
+- Physical verification on Samsung Galaxy A15 remains outside CI and is still pending.

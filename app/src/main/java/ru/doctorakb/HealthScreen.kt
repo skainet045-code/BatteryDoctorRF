@@ -86,18 +86,15 @@ internal fun HealthScreen(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
-    InfoCard(
-        "Аппаратные циклы батареи",
-        hardwareCycleCount?.toString() ?: "Данные не предоставляются прошивкой"
-    )
-    InfoCard(
-        "Аппаратная полная ёмкость",
-        hardwareFullCapacityMah?.let { "$it мА·ч" } ?: "Недоступно"
-    )
-    InfoCard(
-        "Проектная ёмкость из контроллера",
-        hardwareDesignCapacityMah?.let { "$it мА·ч" } ?: "Недоступно"
-    )
+    hardwareFullCapacityMah?.takeIf { it > 0 }?.let {
+        InfoCard("Аппаратная полная ёмкость", "$it мА·ч")
+    }
+    hardwareDesignCapacityMah?.takeIf { it > 0 }?.let {
+        InfoCard("Проектная ёмкость из контроллера", "$it мА·ч")
+    }
+    hardwareCycleCount?.takeIf { it > 0 }?.let {
+        InfoCard("Аппаратные циклы батареи", it.toString())
+    }
     InfoCard("Использовано циклов (100 последних сессий)", formatCycles(sessions.sumOf { it.usedCycles }))
     InfoCard("Взвешенный износ (100 последних сессий)", formatCycles(sessions.sumOf { it.weightedWear }))
     Text(

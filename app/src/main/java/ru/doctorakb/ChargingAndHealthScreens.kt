@@ -45,15 +45,18 @@ internal fun ChargingAndHealthDetails(
         val externalReset = preferences.getLong(BatteryMonitorService.KEY_METRICS_RESET_AT, 0L)
         if (externalReset > resetAfter) resetAfter = externalReset
     }
-    val session = remember(sessionReadings, resetAfter) {
-        sessionReadings.filter {
-            it.recordedAt >= resetAfter && it.status == BatteryManager.BATTERY_STATUS_CHARGING
-        }
+    // Мин/макс ведутся по всем реальным точкам после сброса — при зарядке и разряде.
+    val session = remember(sessionReadings, graphReadings, reading?.recordedAt, resetAfter) {
+        (sessionReadings + graphReadings + listOfNotNull(reading))
+            .distinctBy { it.recordedAt }
+            .filter { it.recordedAt >= resetAfter }
+            .sortedBy { it.recordedAt }
     }
     val extrema = remember(session) { BatteryHealthAndHistoryLogic.sessionExtrema(session) }
-    val chargingCurrents = session.mapNotNull { sample ->
-        sample.positiveChargingCurrentMilliAmps?.takeIf { it.isFinite() && it > 50.0 }
-    }
+    val chargingCurrents = session.asSequence()
+        .filter { it.status == BatteryManager.BATTERY_STATUS_CHARGING }
+        .mapNotNull { sample -> sample.positiveChargingCurrentMilliAmps?.takeIf { it.isFinite() && it > 50.0 } }
+        .toList()
     val averageChargingCurrent = chargingCurrents.takeIf { it.isNotEmpty() }?.average()
         ?: reading?.takeIf { it.status == BatteryManager.BATTERY_STATUS_CHARGING }
             ?.positiveChargingCurrentMilliAmps?.takeIf { it > 50.0 }

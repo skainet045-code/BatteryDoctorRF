@@ -22,7 +22,7 @@ data class ChargingGraphPoint(
 enum class ChargerKind(val label: String) {
     FAST("Быстрая зарядка (по мощности АКБ)"),
     AC("Обычная зарядка (AC)"),
-    SLOW_USB("Медленная зарядка (USB / слабый кабель)"),
+    SLOW_USB("Низкий ток зарядки через USB (причина не определена)"),
     WIRELESS("Беспроводная зарядка (Qi)"),
     UNKNOWN("Тип зарядки не определён")
 }

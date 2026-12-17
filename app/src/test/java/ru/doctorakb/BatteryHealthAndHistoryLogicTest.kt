@@ -1,6 +1,7 @@
 package ru.doctorakb
 
 import android.os.BatteryManager
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -66,6 +67,7 @@ class BatteryHealthAndHistoryLogicTest {
                 reading(500L, plugType = BatteryManager.BATTERY_PLUGGED_USB)
             )
         )
+        assertFalse(ChargerKind.SLOW_USB.label.contains("кабель", ignoreCase = true))
     }
 
     @Test

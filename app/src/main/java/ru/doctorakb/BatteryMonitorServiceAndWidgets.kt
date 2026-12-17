@@ -1,25 +1,5 @@
 package ru.doctorakb
 
-object WidgetMetricMode {
-    const val ALL = "all"
-    const val CHARGE = "charge"
-    const val CURRENT = "current"
-    const val VOLTAGE = "voltage"
-    const val TEMPERATURE = "temperature"
-    const val POWER = "power"
-}
-
-
-object WidgetMetricMode {
-    const val ALL = "all"
-    const val CHARGE = "charge"
-    const val CURRENT = "current"
-    const val VOLTAGE = "voltage"
-    const val TEMPERATURE = "temperature"
-    const val POWER = "power"
-}
-
-
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -58,6 +38,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+
+object WidgetMetricMode {
+    const val ALL = "all"
+    const val CHARGE = "charge"
+    const val CURRENT = "current"
+    const val VOLTAGE = "voltage"
+    const val TEMPERATURE = "temperature"
+    const val POWER = "power"
+}
 
 class BatteryWideWidgetReceiver : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {

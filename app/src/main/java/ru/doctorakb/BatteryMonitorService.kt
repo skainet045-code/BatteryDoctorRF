@@ -113,7 +113,7 @@ class BatteryMonitorService : Service() {
 
                 // Stop accepting new work, then wait for every in-flight sample operation
                 // to finish before closing SQLite or allowing backup import.
-                val serviceJob = serviceScope.coroutineContext[Job]
+                val serviceJob = checkNotNull(serviceScope.coroutineContext[Job])
                 CoroutineScope(Dispatchers.IO).launch {
                     serviceJob.cancelAndJoin()
                     runCatching { idleDrainTracker.finish() }

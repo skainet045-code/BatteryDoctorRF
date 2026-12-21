@@ -119,7 +119,7 @@ jobs:
           fi
           cp "$RELEASE_APK" artifacts/app-release.apk
           if [[ "$SIGNED" == "true" ]]; then
-            apksigner verify --verbose --print-certs artifacts/app-release.apk | tee artifacts/release-signature.txt
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs artifacts/app-release.apk | tee artifacts/release-signature.txt
             printf 'signed\n' > artifacts/release-signing-status.txt
           else
             if [[ "$RELEASE_APK" != *unsigned* ]]; then
@@ -128,7 +128,8 @@ jobs:
             fi
             printf 'unsigned\n' > artifacts/release-signing-status.txt
           fi
-          aapt dump badging artifacts/app-release.apk | head -n 1 > artifacts/release-package.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging artifacts/app-release.apk > artifacts/release-badging.txt
+          head -n 1 artifacts/release-badging.txt > artifacts/release-package.txt
 
       - name: Upload APKs and test reports
         uses: actions/upload-artifact@v6

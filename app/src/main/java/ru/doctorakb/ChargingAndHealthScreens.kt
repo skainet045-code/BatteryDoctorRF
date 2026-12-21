@@ -205,13 +205,13 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("• Ток: \${latestCurrent?.let { signedChartValue(it) + " мА" } ?: "—"}", color = currentColor, style = MaterialTheme.typography.labelLarge)
-            Text("• Температура: \${latestTemperature?.let { chartDecimal(it) + " °C" } ?: "—"}", color = temperatureColor, style = MaterialTheme.typography.labelLarge)
+            Text("• Ток: ${latestCurrent?.let { signedChartValue(it) + " мА" } ?: "—"}", color = currentColor, style = MaterialTheme.typography.labelLarge)
+            Text("• Температура: ${latestTemperature?.let { chartDecimal(it) + " °C" } ?: "—"}", color = temperatureColor, style = MaterialTheme.typography.labelLarge)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(58.dp).height(184.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("Макс\\n\${chartInteger(currentRange.second)} мА", fontSize = 10.sp, lineHeight = 12.sp)
-                Text("Мин\\n\${chartInteger(currentRange.first)} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("Макс\n${chartInteger(currentRange.second)} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("Мин\n${chartInteger(currentRange.first)} мА", fontSize = 10.sp, lineHeight = 12.sp)
             }
             Box(Modifier.weight(1f)) {
                 Canvas(Modifier.fillMaxWidth().height(184.dp).pointerInput(points) {
@@ -277,15 +277,15 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
                 selectedPoint?.let { p ->
                     Surface(Modifier.align(Alignment.TopCenter).padding(top = 3.dp), color = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp, shape = MaterialTheme.shapes.small) {
-                        Text("Ток: \${p.currentMa?.let { signedChartValue(it) + " мА" } ?: "—"} · Темп.: \${p.temperatureC?.let { chartDecimal(it) + " °C" } ?: "—"} · " +
+                        Text("Ток: ${p.currentMa?.let { signedChartValue(it) + " мА" } ?: "—"} · Темп.: ${p.temperatureC?.let { chartDecimal(it) + " °C" } ?: "—"} · " +
                             SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(p.recordedAt)),
                             Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
             Column(Modifier.width(58.dp).height(184.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
-                Text("Макс\\n\${chartDecimal(temperatureRange.second)} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                Text("Мин\\n\${chartDecimal(temperatureRange.first)} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text("Макс\n${chartDecimal(temperatureRange.second)} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text("Мин\n${chartDecimal(temperatureRange.first)} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

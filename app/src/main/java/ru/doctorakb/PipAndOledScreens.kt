@@ -61,7 +61,7 @@ internal fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modi
         Column(Modifier.offset(x = animatedX, y = animatedY), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(clockText, color = Color(0xFF477A58), fontSize = 76.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
             Text("АКБ " + (reading?.percent?.let { "$it%" } ?: "—"), color = Color(0xFF355C43), style = MaterialTheme.typography.titleLarge)
-            Text(reading?.temperatureC?.let { String.format(Locale.getDefault(), "%.1f °C", it) } ?: "— °C", color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge)
+            Text(reading?.temperatureC?.let { BatteryFormatters.temperature(it.toDouble()) } ?: "— °C", color = Color(0xFF355C43), style = MaterialTheme.typography.bodyLarge)
             val status = when {
                 reading == null -> "Нет данных о зарядке"
                 reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Заряжен"
@@ -76,8 +76,8 @@ internal fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modi
                     val signedPower = sample.signedPowerWatts
                     when {
                         signedPower != null ->
-                            String.format(Locale.getDefault(), "%+.2f Вт", signedPower)
-                        signedCurrent != null -> String.format(Locale.getDefault(), "%+.0f мА", signedCurrent)
+                            BatteryFormatters.power(signedPower, signed = true)
+                        signedCurrent != null -> BatteryFormatters.current(signedCurrent, signed = true)
                         else -> null
                     }
                 } ?: "Контроллер АКБ не передаёт ток — подключите зарядное устройство для проверки",
@@ -92,9 +92,9 @@ internal fun NightClockScreen(reading: BatteryReading?, onExit: () -> Unit, modi
 internal fun PictureInPictureBatteryOverlay(reading: BatteryReading?) {
     val percent = reading?.percent?.let { "$it%" } ?: "—"
     val temperature = reading?.temperatureC
-        ?.let { String.format(Locale.getDefault(), "%.1f°C", it) } ?: "—"
+        ?.let { BatteryFormatters.number(it.toDouble(), 1) + " °C" } ?: "—"
     val power = reading?.signedPowerWatts
-        ?.let { String.format(Locale.getDefault(), "%+.1f Вт", it) } ?: "—"
+        ?.let { BatteryFormatters.power(it, signed = true) } ?: "—"
     Row(
         modifier = Modifier.fillMaxSize().background(Color.Black)
             .padding(horizontal = 10.dp, vertical = 6.dp),

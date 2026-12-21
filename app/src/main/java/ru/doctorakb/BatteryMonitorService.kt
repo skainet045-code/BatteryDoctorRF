@@ -17,11 +17,14 @@ import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** User-started local battery sampler; no battery data is uploaded. */
@@ -39,6 +42,7 @@ class BatteryMonitorService : Service() {
     private var receiverRegistered = false
     private var screenReceiverRegistered = false
     private var explicitStopRequested = false
+    @Volatile private var shutdownCleanupCompleted = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -81,6 +85,16 @@ class BatteryMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Once shutdown starts, reject any late start/reset command. The service scope is
+        // being cancelled and the cleanup coroutine owns the final stopSelf call.
+        if (explicitStopRequested && intent?.action != ACTION_STOP) {
+            // MainActivity persists the requested state immediately after sending ACTION_START.
+            // Undo that optimistic flag if this old service instance is still shutting down.
+            if (intent?.action == ACTION_START) {
+                BatteryAlertSettings.setMonitoringEnabled(this, false)
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_RESET_EXTREMA) {
             getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())
@@ -92,10 +106,35 @@ class BatteryMonitorService : Service() {
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
-            explicitStopRequested = true
-            mainHandler.removeCallbacks(periodicSampler)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
+            if (!explicitStopRequested) {
+                explicitStopRequested = true
+                mainHandler.removeCallbacks(periodicSampler)
+                if (receiverRegistered) {
+                    runCatching { unregisterReceiver(batteryReceiver) }
+                    receiverRegistered = false
+                }
+                if (screenReceiverRegistered) {
+                    runCatching { unregisterReceiver(screenReceiver) }
+                    screenReceiverRegistered = false
+                }
+
+                // Stop accepting new work, then wait for every in-flight sample operation
+                // to finish before closing SQLite or allowing backup import.
+                val serviceJob = checkNotNull(serviceScope.coroutineContext[Job])
+                CoroutineScope(Dispatchers.IO).launch {
+                    serviceJob.cancelAndJoin()
+                    runCatching { idleDrainTracker.finish() }
+                    runCatching { store.close() }
+                    shutdownCleanupCompleted = true
+                    BatteryAlertSettings.setMonitoringEnabled(this@BatteryMonitorService, false)
+                    withContext(Dispatchers.Main.immediate) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        // A repeated or late start command may advance startId during cleanup.
+                        // Stop unconditionally after shutdown has fully completed.
+                        stopSelf()
+                    }
+                }
+            }
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_START && !BatteryAlertSettings.isMonitoringEnabled(this)) {
@@ -185,7 +224,12 @@ class BatteryMonitorService : Service() {
     }
 
     override fun onDestroy() {
-        runCatching { idleDrainTracker.finish() }
+        if (!shutdownCleanupCompleted) {
+            runCatching { idleDrainTracker.finish() }
+            serviceScope.cancel()
+            store.close()
+            if (explicitStopRequested) BatteryAlertSettings.setMonitoringEnabled(this, false)
+        }
         speechClosed = true
         speechReady = false
         textToSpeech?.stop()
@@ -200,9 +244,6 @@ class BatteryMonitorService : Service() {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
         }
-        serviceScope.cancel()
-        store.close()
-        if (explicitStopRequested) BatteryAlertSettings.setMonitoringEnabled(this, false)
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null

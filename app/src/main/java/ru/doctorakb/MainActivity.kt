@@ -206,8 +206,12 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     fun saveSettings(next: BatteryAlertSettings) {
+        val autoStartChanged = settings.autoStartOnPower != next.autoStartOnPower
         settings = next
         next.save(context)
+        if (autoStartChanged) {
+            if (next.autoStartOnPower) PowerAutoStart.schedule(context) else PowerAutoStart.cancel(context)
+        }
         // Apply OEM current-unit and polarity changes to every visible surface immediately.
         screenScope.launch {
             reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
@@ -266,6 +270,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     LaunchedEffect(context) {
+        if (settings.autoStartOnPower) PowerAutoStart.schedule(context)
         val lifecycleOwner = context as? LifecycleOwner ?: return@LaunchedEffect
         var lastObservedCyclesRefreshAt = 0L
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {

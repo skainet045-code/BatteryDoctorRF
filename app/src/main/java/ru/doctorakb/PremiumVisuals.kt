@@ -60,7 +60,7 @@ internal fun EnergyRing(percent: Int?, charging: Boolean, powerWatts: Double?) {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(percent?.let { "$it%" } ?: "—", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text(percent?.let { "${(animated * 100f).roundToInt()}%" } ?: "—", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Text(if (charging) "ЗАРЯДКА" else "УРОВЕНЬ ЗАРЯДА", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         }
     }

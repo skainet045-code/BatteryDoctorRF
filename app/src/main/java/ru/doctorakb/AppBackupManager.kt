@@ -38,6 +38,9 @@ class AppBackupManager(private val context: Context) {
     }
 
     fun importJson(raw: String) {
+        check(!BatteryAlertSettings.isMonitoringEnabled(context)) {
+            "Перед импортом резервной копии остановите мониторинг аккумулятора."
+        }
         validateBackup(raw)
         val journal = BackupRestoreJournal(context.filesDir)
         journal.prepare(exportRollbackSnapshot())

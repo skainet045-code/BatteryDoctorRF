@@ -268,10 +268,6 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
                     selectedTimestamp?.let { time ->
                         val x = ((time - windowStart).toFloat() / windowDuration).coerceIn(0f, 1f) * size.width
                         drawLine(Color.White.copy(alpha = 0.7f), Offset(x, top), Offset(x, bottom), 1.dp.toPx())
-                        selectedPoint?.let { p ->
-                            p.currentMa?.let { drawCircle(currentColor, 3.dp.toPx(), xy(p.recordedAt, it, currentRange)) }
-                            p.temperatureC?.let { drawCircle(temperatureColor, 3.dp.toPx(), xy(p.recordedAt, it, temperatureRange)) }
-                        }
                     }
                 }
                 selectedPoint?.let { p ->

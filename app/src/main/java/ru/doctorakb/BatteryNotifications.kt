@@ -1,5 +1,7 @@
 package ru.doctorakb
 
+import android.os.Build
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,7 +11,6 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.provider.Settings
 import android.os.BatteryManager
-import android.os.Build
 
 object BatteryNotifications {
     const val MONITOR_CHANNEL_ID = "battery_monitoring"
@@ -38,7 +39,7 @@ object BatteryNotifications {
         manager.createNotificationChannel(NotificationChannel(
             ALARM_CHANNEL_ID, "Звуковая тревога аккумулятора", NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Звуковой сигнал при перегреве или достижении предела заряда"
+            description = "Усиленный звуковой сигнал при высокой температуре АКБ"
             enableVibration(true)
             setSound(
                 Settings.System.DEFAULT_ALARM_ALERT_URI,
@@ -92,7 +93,7 @@ object BatteryNotifications {
         }
         val percent = reading?.percent?.let { "$it%" } ?: "Заряд —"
         val watts = reading?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
-            String.format(java.util.Locale.getDefault(), "%+.1f Вт", it)
+            BatteryFormatters.power(it, signed = true)
         }
         val kind = reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it) }
         val state = when {
@@ -109,11 +110,11 @@ object BatteryNotifications {
             watts?.let { append(" (").append(it).append(')') }
         }
         val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
-            ?.let { String.format(java.util.Locale.getDefault(), "%+.0f мА", it) } ?: "нет данных"
+            ?.let { BatteryFormatters.current(it, signed = true) } ?: "нет данных"
         val voltage = reading?.voltageMilliVolts?.takeIf { it > 0 }
-            ?.let { String.format(java.util.Locale.getDefault(), "%.2f В", it / 1_000.0) } ?: "нет данных"
+            ?.let { BatteryFormatters.voltageVolts(it) } ?: "нет данных"
         val temperature = reading?.temperatureC?.takeIf { it.isFinite() }
-            ?.let { String.format(java.util.Locale.getDefault(), "%.1f °C", it) } ?: "нет данных"
+            ?.let { BatteryFormatters.temperature(it.toDouble()) } ?: "нет данных"
         val estimateText = when {
             eta != null -> "До 100%: ~${formatMinutes(eta)}"
             runtime != null -> "Осталось: ~${formatMinutes(runtime)}"
@@ -167,8 +168,9 @@ object BatteryNotifications {
             if (high) {
                 postAlert(
                     manager, context, ALERT_HIGH_ID,
-                    "Достигнут предел зарядки", "Уровень заряда достиг $percent%.",
-                    fullScreen = settings.alarmScreenEnabled
+                    "Достигнут предел зарядки", "Уровень заряда достиг $percent%."
+                    // Use the ordinary notification channel here: the alarm channel can
+                    // play a system alarm tone that is too persistent for a charge threshold.
                 )
                 spokenMessages += "Достигнут установленный предел зарядки: $percent процентов."
             }
@@ -189,7 +191,7 @@ object BatteryNotifications {
                     manager, context, ALERT_TEMPERATURE_ID,
                     "Повышенная температура АКБ",
                     "Температура батареи достигла ${temperature.toInt()} °C.",
-                    fullScreen = settings.alarmScreenEnabled
+                    alarmSound = settings.alarmScreenEnabled
                 )
                 spokenMessages += "Внимание. Высокая температура аккумулятора: ${temperature.toInt()} градусов."
             }
@@ -235,7 +237,7 @@ object BatteryNotifications {
         id: Int,
         title: String,
         message: String,
-        fullScreen: Boolean = false
+        alarmSound: Boolean = false
     ) {
         val alarmIntent = PendingIntent.getActivity(
             context, 701 + id,
@@ -245,18 +247,13 @@ object BatteryNotifications {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             pendingIntentFlags()
         )
-        val builder = Notification.Builder(context, if (fullScreen) ALARM_CHANNEL_ID else ALERT_CHANNEL_ID)
+        val builder = Notification.Builder(context, if (alarmSound) ALARM_CHANNEL_ID else ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)
             .setContentText(message)
             .setContentIntent(alarmIntent)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ALARM)
-        val fullScreenAllowed = fullScreen && (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-                runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
-            )
-        if (fullScreenAllowed) builder.setFullScreenIntent(alarmIntent, true)
         manager.notify(id, builder.build())
     }
 

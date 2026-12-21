@@ -15,7 +15,8 @@ data class BatteryAlertSettings(
     val currentUnit: CurrentUnit = CurrentUnit.AUTO,
     val invertCurrentSign: Boolean = false,
     val manufacturerProfile: BatteryManufacturerProfile = BatteryManufacturerProfile.AUTO_DETECT,
-    val alarmScreenEnabled: Boolean = false
+    val alarmScreenEnabled: Boolean = false,
+    val autoStartOnPower: Boolean = false
 ) {
     fun save(context: Context) {
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
@@ -32,6 +33,7 @@ data class BatteryAlertSettings(
             .putBoolean(KEY_INVERT_CURRENT_SIGN, invertCurrentSign)
             .putString(KEY_MANUFACTURER_PROFILE, manufacturerProfile.name)
             .putBoolean(KEY_ALARM_SCREEN, alarmScreenEnabled)
+            .putBoolean(KEY_AUTO_START_POWER, autoStartOnPower)
             .apply()
     }
 
@@ -52,6 +54,7 @@ data class BatteryAlertSettings(
         private const val KEY_ALARM_SCREEN = "battery_alarm_screen_enabled"
         private const val KEY_MONITORING = "monitoring_enabled"
         private const val KEY_DESIGN_CAPACITY = "design_capacity_mah"
+        private const val KEY_AUTO_START_POWER = "auto_start_on_power"
 
         fun load(context: Context): BatteryAlertSettings {
             val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -75,7 +78,8 @@ data class BatteryAlertSettings(
                             ?: BatteryManufacturerProfile.AUTO_DETECT.name
                     )
                 }.getOrDefault(BatteryManufacturerProfile.AUTO_DETECT),
-                alarmScreenEnabled = prefs.getBoolean(KEY_ALARM_SCREEN, false)
+                alarmScreenEnabled = prefs.getBoolean(KEY_ALARM_SCREEN, false),
+                autoStartOnPower = prefs.getBoolean(KEY_AUTO_START_POWER, false)
             )
         }
 

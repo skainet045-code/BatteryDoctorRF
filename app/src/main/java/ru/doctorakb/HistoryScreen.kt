@@ -88,17 +88,22 @@ private fun CableTestPanel(
         singleLine = true,
         enabled = !running
     )
+    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Сетевой блок", "Авто-зарядка (АЗУ)", "PowerBank", "Беспроводная").forEach { preset ->
+            AssistChip(onClick = { testName = preset }, label = { Text(preset, maxLines = 1) }, enabled = !running)
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { running = true }, enabled = !running) { Text("Начать 30-секундный тест") }
         if (running) Button(onClick = { running = false }) { Text("Остановить") }
     }
     if (running) Text("Осталось: $secondsLeft с · пригодных замеров: ${samples.size}")
     evaluation?.let { result ->
-        InfoCard("Средний ток батареи", String.format(Locale.getDefault(), "%.0f мА", result.averageCurrentMa))
+        InfoCard("Средний ток батареи", BatteryFormatters.current(result.averageCurrentMa))
         InfoCard("Стабильность показаний", result.stabilityPercent.toString() + "%")
-        result.averagePowerWatts?.let { InfoCard("Средняя мощность АКБ", String.format(Locale.getDefault(), "%.2f Вт", it)) }
+        result.averagePowerWatts?.let { InfoCard("Средняя мощность АКБ", BatteryFormatters.power(it)) }
         result.batteryPercent?.let { InfoCard("Заряд во время теста", "$it%") }
-        result.temperatureC?.let { InfoCard("Температура АКБ", String.format(Locale.getDefault(), "%.1f °C", it)) }
+        result.temperatureC?.let { InfoCard("Температура АКБ", BatteryFormatters.temperature(it.toDouble())) }
         Text("Оценка описывает стабильность тока батареи, а не качество USB-кабеля и не мощность на USB-входе.")
         Button(
             onClick = {
@@ -140,7 +145,7 @@ private fun CableTestPanel(
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(record.adapterName + " · " + record.cableName, fontWeight = FontWeight.SemiBold)
-                    Text(String.format(Locale.getDefault(), "%.2f В × %.3f А = %.2f Вт", record.voltageV, record.currentA, record.powerW))
+                    Text(String.format(Locale("ru", "RU"), "%.2f В × %.3f А = %.2f Вт", record.voltageV, record.currentA, record.powerW))
                     Text(
                         when (record.measurementPoint) {
                             UsbMeasurementPoint.ADAPTER_OUTPUT -> "Точка: выход адаптера"
@@ -158,8 +163,8 @@ private fun CableTestPanel(
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Проверка блока питания по USB-тестеру", fontWeight = FontWeight.SemiBold)
-                    Text(String.format(Locale.getDefault(), "Изменение напряжения: %.2f%% · диапазон: %.2f–%.2f В", assessment.voltageVariationPercent, assessment.minVoltageV, assessment.maxVoltageV), style = MaterialTheme.typography.titleMedium)
-                    Text(String.format(Locale.getDefault(), "Разброс нагрузки: %.2f А · точек: %d", assessment.currentRangeA, assessment.sampleCount))
+                    Text(String.format(Locale("ru", "RU"), "Изменение напряжения: %.2f%% · диапазон: %.2f–%.2f В", assessment.voltageVariationPercent, assessment.minVoltageV, assessment.maxVoltageV), style = MaterialTheme.typography.titleMedium)
+                    Text(String.format(Locale("ru", "RU"), "Разброс нагрузки: %.2f А · точек: %d", assessment.currentRangeA, assessment.sampleCount))
                     Text(assessment.verdict, fontWeight = FontWeight.SemiBold)
                     Text("Оценка относится только к стабильности выхода адаптера в измеренном диапазоне нагрузки. Номинальная мощность, поддержка USB-PD/QC, нагрев и безопасность электрической изоляции этим тестом не подтверждаются.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
@@ -289,20 +294,33 @@ private fun CableTestPanel(
                 color = MaterialTheme.colorScheme.secondary
             )
         } else {
-            Text(
-                "Сортировка выполнена по медианному току на стороне АКБ. Стабильность показана отдельно и не определяет победителя. Это сравнение поведения телефона в этих условиях, а не измерение USB-тока и не доказательство неисправности кабеля или адаптера.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            Text("Сравниваются медианные значения в близких условиях. Это телеметрия батареи, а не прямое измерение USB-входа.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            if (comparison.size >= 2) {
+                val first = comparison[0]
+                val second = comparison[1]
+                val usePower = first.medianPowerWatts != null && second.medianPowerWatts != null && first.medianPowerWatts > 0.0 && second.medianPowerWatts > 0.0
+                val firstValue = if (usePower) first.medianPowerWatts!! else first.medianCurrentMa
+                val secondValue = if (usePower) second.medianPowerWatts!! else second.medianCurrentMa
+                val deltaPercent = (firstValue / secondValue - 1.0) * 100.0
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Сравнение результатов", style = MaterialTheme.typography.titleMedium)
+                        val winner = if (deltaPercent >= 0.0) first.name else second.name
+                        val metricName = if (usePower) "средней мощности АКБ" else "тока АКБ"
+                        Text(winner + " показывает на " + BatteryFormatters.number(kotlin.math.abs(deltaPercent), 1) + "% больше " + metricName, fontWeight = FontWeight.SemiBold)
+                        Text(if (usePower) first.name + ": " + BatteryFormatters.power(firstValue) + " · " + second.name + ": " + BatteryFormatters.power(secondValue) else first.name + ": " + BatteryFormatters.current(firstValue) + " · " + second.name + ": " + BatteryFormatters.current(secondValue))
+                    }
+                }
+            }
             comparison.forEachIndexed { index, item ->
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${index + 1}. ${item.name}", fontWeight = FontWeight.SemiBold)
-                        Text(String.format(Locale.getDefault(), "Медианный ток АКБ: %.0f мА", item.medianCurrentMa), style = MaterialTheme.typography.titleMedium)
-                        Text(String.format(Locale.getDefault(), "Диапазон тока: %.0f–%.0f мА · повторов: %d", item.minCurrentMa, item.maxCurrentMa, item.repetitionCount))
-                        Text(String.format(Locale.getDefault(), "Медианная стабильность: %.0f%% · заряд: %.1f%% · температура: %.1f °C", item.medianStabilityPercent, item.medianBatteryPercent, item.medianTemperatureC))
+                        Text(String.format(Locale("ru", "RU"), "Медианный ток АКБ: %.0f мА", item.medianCurrentMa), style = MaterialTheme.typography.titleMedium)
+                        Text(String.format(Locale("ru", "RU"), "Диапазон тока: %.0f–%.0f мА · повторов: %d", item.minCurrentMa, item.maxCurrentMa, item.repetitionCount))
+                        Text(String.format(Locale("ru", "RU"), "Медианная стабильность: %.0f%% · заряд: %.1f%% · температура: %.1f °C", item.medianStabilityPercent, item.medianBatteryPercent, item.medianTemperatureC))
                         item.medianPowerWatts?.let {
-                            Text(String.format(Locale.getDefault(), "Медианная мощность АКБ: %.2f Вт · записей мощности: %d", it, item.powerSampleCount))
+                            Text(String.format(Locale("ru", "RU"), "Медианная мощность АКБ: %.2f Вт · записей мощности: %d", it, item.powerSampleCount))
                         }
                     }
                 }
@@ -315,9 +333,9 @@ private fun CableTestPanel(
                     Text("${index + 1}. ${record.name}", fontWeight = FontWeight.SemiBold)
                     Text("Стабильность: ${record.stabilityPercent}% · средний ток АКБ: ${record.averageCurrentMa.toInt()} мА")
                     Text("Замеров: ${record.sampleCount} · ${formatTime(record.recordedAt)}", style = MaterialTheme.typography.bodySmall)
-                    record.averagePowerWatts?.let { Text("Мощность АКБ: ${String.format(Locale.getDefault(), "%.2f", it)} Вт") }
+                    record.averagePowerWatts?.let { Text("Мощность АКБ: ${String.format(Locale("ru", "RU"), "%.2f", it)} Вт") }
                     record.batteryPercent?.let { Text("Заряд: ${it}%") }
-                    record.temperatureC?.let { Text("Температура: ${String.format(Locale.getDefault(), "%.1f", it)} °C") }
+                    record.temperatureC?.let { Text("Температура: ${String.format(Locale("ru", "RU"), "%.1f", it)} °C") }
                     TextButton(onClick = { onDelete(record.id) }) { Text("Удалить замер") }
                 }
             }
@@ -347,7 +365,10 @@ internal fun HistoryScreen(
     var selectedFilter by remember { mutableStateOf(HistoryFilter.ALL) }
     val showSessions = selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CHARGE_SESSIONS
 
-    Text("История", style = MaterialTheme.typography.headlineSmall)
+    if (selectedFilter == HistoryFilter.CABLE_TESTS || selectedFilter == HistoryFilter.USB_TESTER) {
+        TextButton(onClick = { selectedFilter = HistoryFilter.ALL }) { Text("← Назад к истории") }
+    }
+    Text(if (selectedFilter == HistoryFilter.CABLE_TESTS) "История / Тесты кабеля" else if (selectedFilter == HistoryFilter.USB_TESTER) "История / USB-тестер" else "История", style = MaterialTheme.typography.headlineSmall)
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -381,7 +402,7 @@ internal fun HistoryScreen(
                         Text("${idle.startPercent}% → ${idle.endPercent}%", style = MaterialTheme.typography.titleLarge)
                         Text("Длительность: ${idle.durationMinutes} мин · замеров: ${idle.sampleCount}")
                         Text(
-                            "Темп разряда: ${String.format(Locale.getDefault(), "%.2f", idle.percentPerHour)} п.п./ч"
+                            "Темп разряда: ${String.format(Locale("ru", "RU"), "%.2f", idle.percentPerHour)} п.п./ч"
                         )
                     }
                 }
@@ -412,8 +433,8 @@ internal fun HistoryScreen(
                         } else {
                             Text("Итог циклов и износа будет рассчитан после отключения питания.")
                         }
-                        session.maxTemperatureC?.let { Text("Максимальная температура: $it °C") }
-                        session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: $it мВт") }
+                        session.maxTemperatureC?.let { Text("Максимальная температура: " + BatteryFormatters.temperature(it.toDouble())) }
+                        session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: " + BatteryFormatters.powerMilliwatts(it)) }
                         session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: ${it.toInt()} мА·ч") }
                     }
                 }

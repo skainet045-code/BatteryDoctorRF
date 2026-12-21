@@ -3,6 +3,10 @@ package ru.doctorakb
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -90,14 +94,26 @@ internal fun HealthScreen(
         "Аппаратные циклы батареи",
         hardwareCycleCount?.toString() ?: "Данные не предоставляются прошивкой"
     )
-    InfoCard(
-        "Аппаратная полная ёмкость",
-        hardwareFullCapacityMah?.let { "$it мА·ч" } ?: "Недоступно"
-    )
-    InfoCard(
-        "Проектная ёмкость из контроллера",
-        hardwareDesignCapacityMah?.let { "$it мА·ч" } ?: "Недоступно"
-    )
+    var controllerRegistersExpanded by remember { mutableStateOf(false) }
+    val controllerRegistersAvailable = hardwareFullCapacityMah != null || hardwareDesignCapacityMah != null
+    if (controllerRegistersAvailable) {
+        hardwareFullCapacityMah?.let { InfoCard("Аппаратная полная ёмкость", "$it мА·ч") }
+        hardwareDesignCapacityMah?.let { InfoCard("Проектная ёмкость из контроллера", "$it мА·ч") }
+    } else {
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { controllerRegistersExpanded = !controllerRegistersExpanded }) {
+                    Text(if (controllerRegistersExpanded) "Системные регистры контроллера (не поддерживаются устройством) ⌃"
+                    else "Системные регистры контроллера (не поддерживаются устройством) ⌄")
+                }
+                if (controllerRegistersExpanded) {
+                    Text("Аппаратная полная ёмкость: недоступно")
+                    Text("Проектная ёмкость из контроллера: недоступно")
+                    Text("Прошивка устройства не предоставляет эти регистры. Это не мешает расчёту по доступным данным.")
+                }
+            }
+        }
+    }
     InfoCard("Использовано циклов (100 последних сессий)", formatCycles(sessions.sumOf { it.usedCycles }))
     InfoCard("Взвешенный износ (100 последних сессий)", formatCycles(sessions.sumOf { it.weightedWear }))
     Text(

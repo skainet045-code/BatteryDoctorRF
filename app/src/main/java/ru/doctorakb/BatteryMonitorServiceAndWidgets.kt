@@ -73,26 +73,32 @@ class BatteryWideWidgetReceiver : AppWidgetProvider() {
                             setViewVisibility(R.id.widget_wide_temperature_group, if (metricMode == WidgetMetricMode.ALL || metricMode == WidgetMetricMode.TEMPERATURE) android.view.View.VISIBLE else android.view.View.GONE)
                             if (metricMode == WidgetMetricMode.POWER) {
                                 setTextViewText(R.id.widget_wide_charge_label, "Мощность АКБ")
-                                setTextViewText(R.id.widget_wide_charge, reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.1f Вт", it) } ?: "—")
-                            } else setTextViewText(R.id.widget_wide_charge_label, "Заряд")
-
-                            setTextViewText(R.id.widget_wide_charge, reading?.percent?.let { "$it%" } ?: "—")
+                                setTextViewText(
+                                    R.id.widget_wide_charge,
+                                    reading?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
+                                        BatteryFormatters.power(it, signed = true)
+                                    } ?: "—"
+                                )
+                            } else {
+                                setTextViewText(R.id.widget_wide_charge_label, "Заряд")
+                                setTextViewText(R.id.widget_wide_charge, reading?.percent?.let { "$it%" } ?: "—")
+                            }
                             setTextViewText(
                                 R.id.widget_wide_current,
                                 reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }?.let {
-                                    String.format(Locale.getDefault(), "%+.0f мА", it)
+                                    BatteryFormatters.current(it, signed = true)
                                 } ?: "—"
                             )
                             setTextViewText(
                                 R.id.widget_wide_voltage,
                                 reading?.voltageMilliVolts?.takeIf { it > 0 }?.let {
-                                    String.format(Locale.getDefault(), "%.2f В", it / 1_000.0)
+                                    BatteryFormatters.voltageVolts(it)
                                 } ?: "—"
                             )
                             setTextViewText(
                                 R.id.widget_wide_temperature,
                                 reading?.temperatureC?.let {
-                                    String.format(Locale.getDefault(), "%.1f °C", it)
+                                    BatteryFormatters.temperature(it.toDouble())
                                 } ?: "—"
                             )
                             val open = PendingIntent.getActivity(

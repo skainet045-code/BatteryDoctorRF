@@ -8,7 +8,12 @@ import org.json.JSONObject
 
 /** Explicit user-triggered, local-only JSON backup and validated restore. */
 class AppBackupManager(private val context: Context) {
-    fun exportJson(): String {
+    fun exportJson(): String = exportSnapshot(limitRows = true)
+
+    /** Full internal snapshot: rollback must never truncate older local history. */
+    private fun exportRollbackSnapshot(): String = exportSnapshot(limitRows = false)
+
+    private fun exportSnapshot(limitRows: Boolean): String {
         val store = BatteryStore(context)
         try {
             return JSONObject().apply {
@@ -16,8 +21,14 @@ class AppBackupManager(private val context: Context) {
                 put("version", VERSION)
                 put("createdAt", System.currentTimeMillis())
                 put("database", JSONObject().apply {
-                    put("batterySamples", exportTable(store.readableDatabase, "battery_samples", SAMPLE_COLUMNS, MAX_SAMPLES))
-                    put("chargeSessions", exportTable(store.readableDatabase, "charge_sessions", SESSION_COLUMNS, MAX_SESSIONS))
+                    put("batterySamples", exportTable(
+                        store.readableDatabase, "battery_samples", SAMPLE_COLUMNS,
+                        if (limitRows) MAX_SAMPLES else null
+                    ))
+                    put("chargeSessions", exportTable(
+                        store.readableDatabase, "charge_sessions", SESSION_COLUMNS,
+                        if (limitRows) MAX_SESSIONS else null
+                    ))
                 })
                 put("preferences", exportPreferences())
             }.toString(2)
@@ -27,37 +38,42 @@ class AppBackupManager(private val context: Context) {
     }
 
     fun importJson(raw: String) {
+        check(!BatteryAlertSettings.isMonitoringEnabled(context)) {
+            "Перед импортом резервной копии остановите мониторинг аккумулятора."
+        }
         validateBackup(raw)
         val journal = BackupRestoreJournal(context.filesDir)
-        journal.prepare(exportJson())
+        journal.prepare(exportRollbackSnapshot())
         try {
             applyBackup(raw)
             journal.clear()
         } catch (failure: Exception) {
             // Keep the journal if rollback fails; startup recovery will retry it.
-            runCatching { journal.recover(::applyBackup) }
+            runCatching { journal.recover { snapshot -> applyBackup(snapshot, allowInternalSnapshot = true) } }
             throw failure
         }
     }
 
     /** Call before opening app stores or starting services. */
     fun recoverInterruptedImport() {
-        BackupRestoreJournal(context.filesDir).recover(::applyBackup)
+        BackupRestoreJournal(context.filesDir).recover { snapshot -> applyBackup(snapshot, allowInternalSnapshot = true) }
     }
 
-    private fun validateBackup(raw: String) {
-        require(raw.length <= MAX_BACKUP_CHARS) { "Файл резервной копии слишком большой." }
+    private fun validateBackup(raw: String, allowInternalSnapshot: Boolean = false) {
+        if (!allowInternalSnapshot) {
+            require(raw.length <= MAX_BACKUP_CHARS) { "Файл резервной копии слишком большой." }
+        }
         val root = JSONObject(raw)
         require(root.optString("format") == FORMAT) { "Неизвестный формат резервной копии." }
         require(root.optInt("version", -1) == VERSION) { "Версия резервной копии не поддерживается." }
         val database = root.getJSONObject("database")
-        validateRows(database.getJSONArray("batterySamples"), SAMPLE_COLUMNS, MAX_SAMPLES)
-        validateRows(database.getJSONArray("chargeSessions"), SESSION_COLUMNS, MAX_SESSIONS)
+        validateRows(database.getJSONArray("batterySamples"), SAMPLE_COLUMNS, if (allowInternalSnapshot) Int.MAX_VALUE else MAX_SAMPLES)
+        validateRows(database.getJSONArray("chargeSessions"), SESSION_COLUMNS, if (allowInternalSnapshot) Int.MAX_VALUE else MAX_SESSIONS)
         validatePreferences(root.getJSONObject("preferences"))
     }
 
-    private fun applyBackup(raw: String) {
-        validateBackup(raw)
+    private fun applyBackup(raw: String, allowInternalSnapshot: Boolean = false) {
+        validateBackup(raw, allowInternalSnapshot)
         val root = BatteryTelemetryManager.migrateBackup(JSONObject(raw))
         val database = root.getJSONObject("database")
         val samples = database.getJSONArray("batterySamples")
@@ -83,9 +99,10 @@ class AppBackupManager(private val context: Context) {
         restorePreferences(preferences)
     }
 
-    private fun exportTable(db: SQLiteDatabase, table: String, columns: List<String>, limit: Int): JSONArray {
+    private fun exportTable(db: SQLiteDatabase, table: String, columns: List<String>, limit: Int?): JSONArray {
         val result = JSONArray()
-        db.rawQuery("SELECT ${columns.joinToString(",")} FROM $table ORDER BY 1 DESC LIMIT $limit", null).use { cursor ->
+        val limitClause = limit?.let { " LIMIT $it" } ?: ""
+        db.rawQuery("SELECT ${columns.joinToString(",")} FROM $table ORDER BY 1 DESC$limitClause", null).use { cursor ->
             while (cursor.moveToNext()) {
                 val row = JSONObject()
                 columns.forEachIndexed { index, name ->

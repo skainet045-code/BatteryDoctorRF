@@ -12,4 +12,6 @@ internal object ChargeSessionPolicy {
             batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING ||
                 batteryStatus == BatteryManager.BATTERY_STATUS_FULL
             )
+    fun shouldCloseSession(hasActiveSession: Boolean, plugged: Boolean, batteryStatus: Int): Boolean =
+        hasActiveSession && !isActive(plugged, batteryStatus)
 }

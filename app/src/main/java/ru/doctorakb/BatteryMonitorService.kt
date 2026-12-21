@@ -12,16 +12,21 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** User-started local battery sampler; no battery data is uploaded. */
@@ -38,6 +43,9 @@ class BatteryMonitorService : Service() {
     @Volatile private var screenOff = false
     private var receiverRegistered = false
     private var screenReceiverRegistered = false
+    private var powerReceiverRegistered = false
+    private var explicitStopRequested = false
+    @Volatile private var shutdownCleanupCompleted = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -55,6 +63,29 @@ class BatteryMonitorService : Service() {
             }
         }
     }
+    private val powerConnectionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!BatteryAlertSettings.load(applicationContext).autoStartOnPower) return
+            when (intent?.action) {
+                Intent.ACTION_POWER_CONNECTED -> mainHandler.removeCallbacks(autoStopAfterDisconnect)
+                Intent.ACTION_POWER_DISCONNECTED -> {
+                    mainHandler.removeCallbacks(autoStopAfterDisconnect)
+                    mainHandler.postDelayed(autoStopAfterDisconnect, AUTO_STOP_DELAY_MS)
+                }
+            }
+        }
+    }
+    private val autoStopAfterDisconnect = Runnable {
+        if (BatteryAlertSettings.load(applicationContext).autoStartOnPower && !isPowerConnected()) {
+            startService(Intent(this, BatteryMonitorService::class.java).setAction(ACTION_STOP))
+        }
+    }
+
+    private fun isPowerConnected(): Boolean {
+        val sticky = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return (sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+    }
+
     private val periodicSampler = object : Runnable {
         override fun run() {
             readStickyBatteryIntent()?.let(::recordReading)
@@ -71,15 +102,43 @@ class BatteryMonitorService : Service() {
         BatteryNotifications.createChannels(this)
         speechClosed = false
         textToSpeech = TextToSpeech(applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS && !speechClosed) {
-                val languageStatus = textToSpeech?.setLanguage(Locale("ru", "RU"))
+            if (status != TextToSpeech.SUCCESS || speechClosed) {
+                speechReady = false
+                Log.w(TAG, "Text-to-speech initialization failed: status=$status")
+                return@TextToSpeech
+            }
+            val engine = textToSpeech ?: return@TextToSpeech
+            runCatching {
+                engine.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                val languageStatus = engine.setLanguage(Locale("ru", "RU"))
                 speechReady = languageStatus != TextToSpeech.LANG_MISSING_DATA &&
                     languageStatus != TextToSpeech.LANG_NOT_SUPPORTED
+                if (!speechReady) {
+                    Log.w(TAG, "Russian TTS voice is unavailable: status=$languageStatus")
+                }
+            }.onFailure {
+                speechReady = false
+                Log.e(TAG, "Could not configure text-to-speech", it)
             }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Once shutdown starts, reject any late start/reset command. The service scope is
+        // being cancelled and the cleanup coroutine owns the final stopSelf call.
+        if (explicitStopRequested && intent?.action != ACTION_STOP) {
+            // MainActivity persists the requested state immediately after sending ACTION_START.
+            // Undo that optimistic flag if this old service instance is still shutting down.
+            if (intent?.action == ACTION_START) {
+                BatteryAlertSettings.setMonitoringEnabled(this, false)
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_RESET_EXTREMA) {
             getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())
@@ -91,10 +150,38 @@ class BatteryMonitorService : Service() {
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
-            BatteryAlertSettings.setMonitoringEnabled(this, false)
-            mainHandler.removeCallbacks(periodicSampler)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf(startId)
+            if (!explicitStopRequested) {
+                explicitStopRequested = true
+                mainHandler.removeCallbacks(periodicSampler)
+                if (receiverRegistered) {
+                    runCatching { unregisterReceiver(batteryReceiver) }
+                    receiverRegistered = false
+                }
+                if (screenReceiverRegistered) {
+                    runCatching { unregisterReceiver(screenReceiver) }
+                    screenReceiverRegistered = false
+                }
+
+                // Stop accepting new work, then wait for every in-flight sample operation
+                // to finish before closing SQLite or allowing backup import.
+                val serviceJob = checkNotNull(serviceScope.coroutineContext[Job])
+                CoroutineScope(Dispatchers.IO).launch {
+                    serviceJob.cancelAndJoin()
+                    runCatching { idleDrainTracker.finish() }
+                    runCatching { store.close() }
+                    shutdownCleanupCompleted = true
+                    BatteryAlertSettings.setMonitoringEnabled(this@BatteryMonitorService, false)
+                    if (BatteryAlertSettings.load(applicationContext).autoStartOnPower && !isPowerConnected()) {
+                        PowerAutoStart.schedule(applicationContext)
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        // A repeated or late start command may advance startId during cleanup.
+                        // Stop unconditionally after shutdown has fully completed.
+                        stopSelf()
+                    }
+                }
+            }
             return START_NOT_STICKY
         }
         if (intent?.action != ACTION_START && !BatteryAlertSettings.isMonitoringEnabled(this)) {
@@ -109,6 +196,7 @@ class BatteryMonitorService : Service() {
 
         val sticky = registerBatteryReceiverIfNeeded()
         registerScreenReceiverIfNeeded()
+        registerPowerReceiverIfNeeded()
         if (sticky != null) recordReading(sticky)
         mainHandler.removeCallbacks(periodicSampler)
         mainHandler.postDelayed(periodicSampler, SAMPLE_INTERVAL_MS)
@@ -146,6 +234,21 @@ class BatteryMonitorService : Service() {
         screenReceiverRegistered = true
     }
 
+    private fun registerPowerReceiverIfNeeded() {
+        if (powerReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(powerConnectionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(powerConnectionReceiver, filter)
+        }
+        powerReceiverRegistered = true
+    }
+
     private fun recordReading(intent: Intent) {
         // BatteryManager and optional sysfs reads may involve binder and filesystem I/O.
         // Keep them off the main thread used by broadcast receivers.
@@ -179,18 +282,39 @@ class BatteryMonitorService : Service() {
         }
     }
     private fun speakAlert(message: String) {
-        if (!speechReady || speechClosed) return
-        textToSpeech?.speak(message, TextToSpeech.QUEUE_ADD, null, "doctor-akb-alert")
+        if (!speechReady || speechClosed) {
+            Log.w(TAG, "Voice alert skipped: TTS is not ready")
+            return
+        }
+        val result = textToSpeech?.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "doctor-akb-${System.currentTimeMillis()}"
+        ) ?: TextToSpeech.ERROR
+        if (result == TextToSpeech.ERROR) {
+            Log.e(TAG, "Text-to-speech rejected a voice alert")
+        }
     }
 
     override fun onDestroy() {
-        runCatching { idleDrainTracker.finish() }
+        if (!shutdownCleanupCompleted) {
+            runCatching { idleDrainTracker.finish() }
+            serviceScope.cancel()
+            store.close()
+            if (explicitStopRequested) BatteryAlertSettings.setMonitoringEnabled(this, false)
+        }
         speechClosed = true
         speechReady = false
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
         mainHandler.removeCallbacks(periodicSampler)
+        mainHandler.removeCallbacks(autoStopAfterDisconnect)
+        if (powerReceiverRegistered) {
+            runCatching { unregisterReceiver(powerConnectionReceiver) }
+            powerReceiverRegistered = false
+        }
         if (receiverRegistered) {
             runCatching { unregisterReceiver(batteryReceiver) }
             receiverRegistered = false
@@ -199,8 +323,6 @@ class BatteryMonitorService : Service() {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
         }
-        serviceScope.cancel()
-        store.close()
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
@@ -211,5 +333,7 @@ class BatteryMonitorService : Service() {
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
+        private const val AUTO_STOP_DELAY_MS = 60_000L
+        private const val TAG = "BatteryMonitorService"
     }
 }

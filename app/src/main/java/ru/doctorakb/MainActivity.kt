@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,9 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -73,6 +77,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -150,6 +157,7 @@ private enum class Screen(val title: String) {
 private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () -> Unit, onEnterNightClock: () -> Unit, onExitNightClock: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(Screen.CHARGE) }
+    var onboardingStep by remember { mutableStateOf(if (context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).getBoolean("onboarding_completed", false)) -1 else 0) }
     var reading by remember { mutableStateOf<BatteryReading?>(null) }
     val screenScope = rememberCoroutineScope()
     var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
@@ -198,8 +206,12 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     fun saveSettings(next: BatteryAlertSettings) {
+        val autoStartChanged = settings.autoStartOnPower != next.autoStartOnPower
         settings = next
         next.save(context)
+        if (autoStartChanged) {
+            if (next.autoStartOnPower) PowerAutoStart.schedule(context) else PowerAutoStart.cancel(context)
+        }
         // Apply OEM current-unit and polarity changes to every visible surface immediately.
         screenScope.launch {
             reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
@@ -254,49 +266,53 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             Intent(context, BatteryMonitorService::class.java)
                 .setAction(BatteryMonitorService.ACTION_STOP)
         )
-        BatteryAlertSettings.setMonitoringEnabled(context, false)
         monitoring = false
     }
 
     LaunchedEffect(context) {
+        if (settings.autoStartOnPower) PowerAutoStart.schedule(context)
+        val lifecycleOwner = context as? LifecycleOwner ?: return@LaunchedEffect
         var lastObservedCyclesRefreshAt = 0L
-        if (BatteryAlertSettings.designCapacityMah(context) == null) {
-            val detected = withContext(Dispatchers.IO) { BatteryCapacityProvider.getBatteryCapacityMah(context) }
-            if (detected != null && BatteryAlertSettings.designCapacityMah(context) == null) {
-                BatteryAlertSettings.setDesignCapacityMah(context, detected)
-                designCapacityText = detected.toString()
-            }
-        }
-        while (true) {
-            reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
-            val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
-            val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
-            val data = withContext(Dispatchers.IO) {
-                BatteryStore(context).use { store ->
-                    DashboardSnapshot(
-                        sessions = store.recentSessions(100),
-                        capacity = store.estimatedCapacityMah(reading),
-                        latestReading = store.latestReading(),
-                        sessionReadings = store.currentSessionReadings(),
-                        graphReadings = store.recentReadingsSince(windowStart),
-                        observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
-                    )
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (BatteryAlertSettings.designCapacityMah(context) == null) {
+                val detected = withContext(Dispatchers.IO) { BatteryCapacityProvider.getBatteryCapacityMah(context) }
+                if (detected != null && BatteryAlertSettings.designCapacityMah(context) == null) {
+                    BatteryAlertSettings.setDesignCapacityMah(context, detected)
+                    designCapacityText = detected.toString()
                 }
             }
-            sessions = data.sessions
-            idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
-            estimatedCapacity = data.capacity
-            if (reading == null) reading = data.latestReading
-            sessionReadings = data.sessionReadings
-            graphReadings = data.graphReadings
-            data.observedDischargeCycles?.let {
-                observedDischargeCycles = it
-                lastObservedCyclesRefreshAt = System.currentTimeMillis()
+            // Dashboard polling is UI work; the user-enabled foreground service samples in background.
+            while (true) {
+                reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
+                val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
+                val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
+                val data = withContext(Dispatchers.IO) {
+                    BatteryStore(context).use { store ->
+                        DashboardSnapshot(
+                            sessions = store.recentSessions(100),
+                            capacity = store.estimatedCapacityMah(reading),
+                            latestReading = store.latestReading(),
+                            sessionReadings = store.currentSessionReadings(),
+                            graphReadings = store.recentReadingsSince(windowStart),
+                            observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
+                        )
+                    }
+                }
+                sessions = data.sessions
+                idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
+                estimatedCapacity = data.capacity
+                if (reading == null) reading = data.latestReading
+                sessionReadings = data.sessionReadings
+                graphReadings = data.graphReadings
+                data.observedDischargeCycles?.let {
+                    observedDischargeCycles = it
+                    lastObservedCyclesRefreshAt = System.currentTimeMillis()
+                }
+                monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
+                notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                delay(5_000)
             }
-            monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
-            notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            delay(5_000)
         }
     }
 
@@ -344,6 +360,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity?.capacityMah, settings.dualCellEnabled),
                         sessionReadings = sessionReadings,
                         graphReadings = graphReadings,
+                        highTemperatureLimitC = settings.highTemperatureC,
                         onEnterPip = onEnterPip,
                         onEnterNightClock = onEnterNightClock
                     )
@@ -414,6 +431,49 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 }
             }
         }
+        if (onboardingStep >= 0 && !pipMode && !nightClockMode) {
+            AlertDialog(
+                onDismissRequest = {
+                    context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).edit().putBoolean("onboarding_completed", true).apply()
+                    onboardingStep = -1
+                },
+                title = { Text(when (onboardingStep) { 0 -> "Точный контроль зарядки и износа"; 1 -> "Разрешение для работы в фоне"; else -> "Укажите проектную ёмкость" }) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        when (onboardingStep) {
+                            0 -> Text("Приложение рассчитывает ток и мощность по телеметрии самой батареи, оценивает сессии и предупреждает о перегреве. Показатели зависят от доступности датчиков устройства.")
+                            1 -> {
+                                Text("Чтобы система реже ограничивала запись сессий, разрешите приложению работу без оптимизации батареи. На некоторых устройствах дополнительно нужны настройки автозапуска производителя.")
+                                TextButton(onClick = {
+                                    val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:" + context.packageName))
+                                    runCatching { context.startActivity(request) }.onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                                }) { Text("Открыть настройки батареи") }
+                            }
+                            else -> {
+                                Text("Введите ёмкость из характеристик телефона или оставьте автоматически определённое значение. Это улучшает оценку здоровья АКБ.")
+                                OutlinedTextField(value = designCapacityText, onValueChange = { designCapacityText = it.filter(Char::isDigit).take(5) }, label = { Text("Проектная ёмкость, мА·ч") }, singleLine = true)
+                            }
+                        }
+                        Text("Шаг " + (onboardingStep + 1) + " из 3", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (onboardingStep == 2) designCapacityText.toIntOrNull()?.takeIf { it in 500..20_000 }?.let { BatteryAlertSettings.setDesignCapacityMah(context, it) }
+                        if (onboardingStep < 2) onboardingStep += 1 else {
+                            context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).edit().putBoolean("onboarding_completed", true).apply()
+                            onboardingStep = -1
+                        }
+                    }) { Text(if (onboardingStep == 2) "Готово" else "Далее") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).edit().putBoolean("onboarding_completed", true).apply()
+                        onboardingStep = -1
+                    }) { Text("Пропустить") }
+                }
+            )
+        }
     }
 }
 
@@ -423,25 +483,54 @@ private fun ChargeScreen(
     estimatedCapacityMah: Double?,
     sessionReadings: List<BatteryReading>,
     graphReadings: List<BatteryReading>,
+    highTemperatureLimitC: Int = 45,
     onEnterPip: () -> Unit,
     onEnterNightClock: () -> Unit
 ) {
     val percent = reading?.percent
     Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP") }
-        Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)") }
-    }
     Text(
-        text = if (percent == null) "Нет данных" else percent.toString() + "%",
+        text = if (percent == null) "Нет данных" else "$percent%",
         style = MaterialTheme.typography.displayLarge,
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold
     )
-    LinearProgressIndicator(
-        progress = { (percent ?: 0) / 100f },
-        modifier = Modifier.fillMaxWidth()
-    )
+    if (percent != null) {
+        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP", maxLines = 1) }
+            Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)", maxLines = 1) }
+        }
+    }
+
+    val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
+    val power = reading?.signedPowerWatts?.takeIf { it.isFinite() }
+    val temperature = reading?.temperatureC?.toDouble()?.takeIf { it.isFinite() }
+    val temperatureColor = when {
+        temperature == null -> MaterialTheme.colorScheme.onSurface
+        temperature >= highTemperatureLimitC -> MaterialTheme.colorScheme.error
+        temperature >= highTemperatureLimitC - 5 -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Ток батареи", BatteryFormatters.current(current, signed = true),
+                if (current != null && current > 0) Color(0xFF63C98A) else if (current != null) Color(0xFFFFB36B) else MaterialTheme.colorScheme.onSurface,
+                Modifier.weight(1f))
+            MetricTile("Мощность", BatteryFormatters.power(power, signed = true), MaterialTheme.colorScheme.primary,
+                Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Напряжение", BatteryFormatters.voltage(reading?.voltageMilliVolts), MaterialTheme.colorScheme.onSurface,
+                Modifier.weight(1f))
+            MetricTile("Температура АКБ", BatteryFormatters.temperature(temperature), temperatureColor,
+                Modifier.weight(1f))
+        }
+    }
+
     val status = when {
         reading == null -> "Нет данных от системы"
         reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"
@@ -449,29 +538,32 @@ private fun ChargeScreen(
         reading.plugged -> "Подключено питание"
         else -> "Разряжается"
     }
-    InfoCard("Состояние", status)
-    InfoCard("Источник питания", reading?.chargerTypeLabel ?: "Нет данных")
-    InfoCard("Состояние батареи", reading?.batteryHealthLabel ?: "Нет данных")
-    reading?.technology?.let { InfoCard("Химия / технология", it) }
-    InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
-    InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
-    val currentMa = reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }
-    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%+.0f мА", it) } ?: "Нет достоверного тока")
-    InfoCard(
-        "Мощность на стороне АКБ",
-        reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
-            ?: "Нет достоверного показания"
-    )
-    BatteryMetricHelpSection()
-    if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
-        currentMa == null
-    ) {
+    val chargerKind = reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it).label } ?: "Нет данных"
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Сводка состояния", style = MaterialTheme.typography.titleMedium)
+            SummaryRow("Состояние", status)
+            HorizontalDivider()
+            SummaryRow("Источник питания", reading?.chargerTypeLabel ?: "Нет данных")
+            HorizontalDivider()
+            SummaryRow("Тип подключения", chargerKind)
+            HorizontalDivider()
+            SummaryRow("Состояние батареи", reading?.batteryHealthLabel ?: "Нет данных")
+            reading?.technology?.takeIf { it.isNotBlank() }?.let {
+                HorizontalDivider()
+                SummaryRow("Химия", it)
+            }
+        }
+    }
+
+    if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING && current == null) {
         Text(
             "Контроллер АКБ не передаёт ток в режиме разряда — подключите зарядное устройство.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.secondary
         )
     }
+    BatteryMetricHelpSection()
     ChargingAndHealthDetails(
         reading = reading,
         sessionReadings = sessionReadings,
@@ -486,11 +578,30 @@ private fun ChargeScreen(
         )
     }
     Text(
-        "Ток и мощность вычисляются по телеметрии самой батареи, если устройство её предоставляет. " +
-            "Это не измерение мощности USB-входа зарядного устройства.",
+        "Ток и мощность вычисляются по телеметрии самой батареи, если устройство её предоставляет. Это не измерение мощности USB-входа зарядного устройства.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
+}
+
+@Composable
+private fun MetricTile(title: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    ElevatedCard(modifier) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+            Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, maxLines = 2, overflow = TextOverflow.Clip)
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End,
+            modifier = Modifier.weight(1.2f))
+    }
 }
 
 @Composable
@@ -550,20 +661,39 @@ private fun ControlScreen(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.AUTO)) }, enabled = settings.currentUnit != CurrentUnit.AUTO) { Text("Авто") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MILLIAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MILLIAMPS) { Text("мА") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MICROAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MICROAMPS) { Text("мкА") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.DIVIDE_BY_TEN)) }, enabled = settings.currentUnit != CurrentUnit.DIVIDE_BY_TEN) { Text("÷10") }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(
+            CurrentUnit.AUTO to "Авто",
+            CurrentUnit.MILLIAMPS to "мА",
+            CurrentUnit.MICROAMPS to "мкА",
+            CurrentUnit.DIVIDE_BY_TEN to "÷10"
+        ).forEach { (unit, label) ->
+            Button(
+                onClick = { onSettingsChange(settings.copy(currentUnit = unit)) },
+                enabled = settings.currentUnit != unit,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            }
+        }
     }
     ManufacturerProfileSelector(
         selectedProfile = settings.manufacturerProfile,
         onProfileSelected = { onSettingsChange(settings.copy(manufacturerProfile = it)) }
     )
+    AlertSwitch("Автостарт при подключении зарядки", settings.autoStartOnPower) {
+        onSettingsChange(settings.copy(autoStartOnPower = it))
+    }
+    Text(
+        "Автоматически запускать фоновый мониторинг при подключении питания и останавливать через 1 минуту после отключения. Требуется разрешение на уведомления; Android и прошивка могут ограничивать фоновый запуск.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))
     }
-    AlertSwitch("Экран тревоги со звуком", settings.alarmScreenEnabled) {
+    AlertSwitch("Усиленный звук при перегреве", settings.alarmScreenEnabled) {
         onSettingsChange(settings.copy(alarmScreenEnabled = it))
     }
     Text(
@@ -640,7 +770,7 @@ internal fun readCurrentBattery(context: Context): BatteryReading? {
     )
 }
 
-internal fun formatCycles(value: Double): String = String.format(Locale.US, "%.2f", value)
+internal fun formatCycles(value: Double): String = BatteryFormatters.number(value, 2)
 
 private fun formatDuration(minutes: Long): String {
     val hours = minutes / 60

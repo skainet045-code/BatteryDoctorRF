@@ -64,14 +64,19 @@ object CableTestMath {
     ): List<ChargeKitComparison>? {
         if (nowMillis <= 0L) return null
         val cutoff = nowMillis - COMPARISON_WINDOW_MILLIS
-        val recent = records.filter {
+        val candidates = records.filter {
             it.recordedAt in cutoff..nowMillis &&
-                it.averageCurrentMa.isFinite() && it.averageCurrentMa > 0.0 &&
-                it.batteryPercent != null && it.batteryPercent in 0..100 &&
-                it.temperatureC != null && it.temperatureC.isFinite() &&
-                it.temperatureC in -30.0..100.0
+                it.averageCurrentMa.isFinite() && it.averageCurrentMa > 0.0
         }
-        if (recent.isEmpty()) return null
+        if (candidates.isEmpty()) return null
+        // Never silently drop a recent repetition: that could make unlike measurements
+        // appear comparable after filtering out missing SOC or temperature metadata.
+        if (candidates.any {
+                it.batteryPercent == null || it.batteryPercent !in 0..100 ||
+                    it.temperatureC == null || !it.temperatureC.isFinite() ||
+                    it.temperatureC !in -30.0..100.0
+            }) return null
+        val recent = candidates
 
         val groups = recent.groupBy { it.name.trim().lowercase(Locale.ROOT) }
             .filterValues { it.isNotEmpty() }

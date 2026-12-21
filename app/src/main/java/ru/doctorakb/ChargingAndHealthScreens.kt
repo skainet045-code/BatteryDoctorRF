@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -90,11 +91,17 @@ internal fun ChargingAndHealthDetails(
     val liveGraphSamples = (graphReadings + listOfNotNull(reading))
         .distinctBy { it.recordedAt }
         .sortedBy { it.recordedAt }
-    val graph = remember(liveGraphSamples) {
-        BatteryHealthAndHistoryLogic.graphPoints(
-            liveGraphSamples,
-            System.currentTimeMillis() - 15L * 60L * 1_000L
-        )
+    var graphRange by remember { mutableStateOf(ChargingGraphRange.MINUTES_15) }
+    val graphSource = if (graphRange == ChargingGraphRange.SESSION) sessionReadings else liveGraphSamples
+    val graph = remember(liveGraphSamples, sessionReadings, graphRange) {
+        val latestTime = graphSource.lastOrNull()?.recordedAt ?: System.currentTimeMillis()
+        val cutoff = when (graphRange) {
+            ChargingGraphRange.MINUTES_5 -> latestTime - 5L * 60_000L
+            ChargingGraphRange.MINUTES_15 -> latestTime - 15L * 60_000L
+            ChargingGraphRange.HOUR -> latestTime - 60L * 60_000L
+            ChargingGraphRange.SESSION -> graphSource.firstOrNull()?.recordedAt ?: latestTime
+        }
+        downsampleChargingGraph(BatteryHealthAndHistoryLogic.graphPoints(graphSource, cutoff), 1_200)
     }
 
     if (reading?.charging == true) {
@@ -148,14 +155,23 @@ internal fun ChargingAndHealthDetails(
 
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Ток и температура за 15 минут", style = MaterialTheme.typography.titleMedium)
+            Text(graphRange.title, style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ChargingGraphRange.entries.forEach { range ->
+                    FilterChip(
+                        selected = graphRange == range,
+                        onClick = { graphRange = range },
+                        label = { Text(range.label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
             if (graph.size < 2) {
                 Text(
                     "График появится после накопления нескольких реальных замеров при включённом мониторинге.",
                     color = MaterialTheme.colorScheme.secondary
                 )
             } else {
-                ChargingHistoryChart(graph, Modifier.fillMaxWidth())
+                ChargingHistoryChart(graph, graphRange, Modifier.fillMaxWidth())
             }
         }
     }
@@ -189,17 +205,34 @@ internal fun ChargingAndHealthDetails(
 }
 
 @Composable
-private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Modifier = Modifier) {
+private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, range: ChargingGraphRange, modifier: Modifier = Modifier) {
     val currentColor = Color(0xFF35D07F)
     val temperatureColor = Color(0xFFFFA24A)
-    val currentValues = points.mapNotNull { it.currentMa?.takeIf(Double::isFinite) }
+    val rawCurrentValues = points.mapNotNull { it.currentMa?.takeIf(Double::isFinite) }
     val temperatureValues = points.mapNotNull { it.temperatureC?.takeIf(Double::isFinite) }
+    val dischargeOnly = rawCurrentValues.isNotEmpty() && rawCurrentValues.all { it <= 0.0 }
+    val currentValues = if (dischargeOnly) rawCurrentValues.map(::abs) else rawCurrentValues
     val currentRange = chartAxisRange(currentValues, 100.0)
     val temperatureRange = chartAxisRange(temperatureValues, 4.0)
-    val latestCurrent = currentValues.lastOrNull()
+    val latestCurrent = rawCurrentValues.lastOrNull()
     val latestTemperature = temperatureValues.lastOrNull()
-    val windowStart = points.last().recordedAt - 900_000L
-    val windowDuration = 900_000f
+    val windowStart = points.first().recordedAt
+    val windowDuration = (points.last().recordedAt - windowStart).coerceAtLeast(1L).toFloat()
+    val mixedCurrent = rawCurrentValues.any { it < 0.0 } && rawCurrentValues.any { it > 0.0 }
+    val currentTopLabel = if (dischargeOnly) "Пик расхода" else "Макс"
+    val currentBottomLabel = when {
+        dischargeOnly -> "Покой"
+        mixedCurrent -> "Пик разряда"
+        else -> "Мин"
+    }
+    val currentTopValue = if (dischargeOnly) currentValues.maxOrNull() else rawCurrentValues.maxOrNull()
+    val currentBottomValue = if (dischargeOnly) currentValues.minOrNull() else rawCurrentValues.minOrNull()
+    val xLabels = when (range) {
+        ChargingGraphRange.MINUTES_5 -> listOf("-5 мин", "-2 мин", "Сейчас")
+        ChargingGraphRange.MINUTES_15 -> listOf("-15 мин", "-7 мин", "Сейчас")
+        ChargingGraphRange.HOUR -> listOf("-60 мин", "-30 мин", "Сейчас")
+        ChargingGraphRange.SESSION -> listOf("Начало", "Середина", "Сейчас")
+    }
     var selectedTimestamp by remember(points) { mutableStateOf<Long?>(null) }
     val selectedPoint = selectedTimestamp?.let { target -> points.minByOrNull { abs(it.recordedAt - target) } }
 
@@ -210,8 +243,8 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(58.dp).height(184.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("Макс\n${if (currentValues.isEmpty()) "—" else chartInteger(currentRange.second)} мА", fontSize = 10.sp, lineHeight = 12.sp)
-                Text("Мин\n${if (currentValues.isEmpty()) "—" else chartInteger(currentRange.first)} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("$currentTopLabel\n${currentTopValue?.let(::chartInteger) ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("$currentBottomLabel\n${currentBottomValue?.let(::chartInteger) ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
             }
             Box(Modifier.weight(1f)) {
                 Canvas(Modifier.fillMaxWidth().height(184.dp).pointerInput(points) {
@@ -263,7 +296,7 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
                         drawCircle(color.copy(alpha = 0.16f), 9.dp.toPx(), end)
                         drawCircle(color, 3.dp.toPx(), end)
                     }
-                    series(points.mapNotNull { p -> p.currentMa?.takeIf(Double::isFinite)?.let { p.recordedAt to it } }, currentColor, currentRange, true)
+                    series(points.mapNotNull { p -> p.currentMa?.takeIf(Double::isFinite)?.let { p.recordedAt to (if (dischargeOnly) abs(it) else it) } }, currentColor, currentRange, true)
                     series(points.mapNotNull { p -> p.temperatureC?.takeIf(Double::isFinite)?.let { p.recordedAt to it } }, temperatureColor, temperatureRange, false)
                     selectedTimestamp?.let { time ->
                         val x = ((time - windowStart).toFloat() / windowDuration).coerceIn(0f, 1f) * size.width
@@ -285,10 +318,49 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("-15 мин", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text("-7 мин", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
-            Text("Сейчас", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            xLabels.forEach { label ->
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            }
         }
+    }
+}
+
+private enum class ChargingGraphRange(val label: String, val title: String) {
+    MINUTES_5("5 мин", "Ток и температура за 5 минут"),
+    MINUTES_15("15 мин", "Ток и температура за 15 минут"),
+    HOUR("1 час", "Ток и температура за 1 час"),
+    SESSION("Сессия", "Ток и температура за текущую сессию")
+}
+
+/** Retains endpoints and per-bucket extrema to keep long-session charts responsive. */
+private fun downsampleChargingGraph(points: List<ChargingGraphPoint>, maxPoints: Int): List<ChargingGraphPoint> {
+    if (points.size <= maxPoints || maxPoints < 8) return points
+    val bucketCount = (maxPoints / 5).coerceAtLeast(1)
+    val firstTime = points.first().recordedAt
+    val span = (points.last().recordedAt - firstTime).coerceAtLeast(1L)
+    val buckets = Array(bucketCount) { mutableListOf<ChargingGraphPoint>() }
+    points.forEach { point ->
+        val index = (((point.recordedAt - firstTime).toDouble() / span) * bucketCount)
+            .toInt().coerceIn(0, bucketCount - 1)
+        buckets[index].add(point)
+    }
+    return buildList {
+        add(points.first())
+        buckets.forEach { bucket ->
+            if (bucket.isEmpty()) return@forEach
+            val candidates = buildList {
+                add(bucket.first())
+                bucket.minByOrNull { it.currentMa ?: Double.POSITIVE_INFINITY }?.let(::add)
+                bucket.maxByOrNull { it.currentMa ?: Double.NEGATIVE_INFINITY }?.let(::add)
+                bucket.minByOrNull { it.temperatureC ?: Double.POSITIVE_INFINITY }?.let(::add)
+                bucket.maxByOrNull { it.temperatureC ?: Double.NEGATIVE_INFINITY }?.let(::add)
+                add(bucket.last())
+            }
+            candidates.distinctBy { it.recordedAt }.sortedBy { it.recordedAt }.forEach { candidate ->
+                if (lastOrNull()?.recordedAt != candidate.recordedAt) add(candidate)
+            }
+        }
+        if (lastOrNull()?.recordedAt != points.last().recordedAt) add(points.last())
     }
 }
 

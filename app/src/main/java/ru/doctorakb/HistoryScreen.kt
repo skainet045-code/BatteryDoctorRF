@@ -145,7 +145,7 @@ private fun CableTestPanel(
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(record.adapterName + " · " + record.cableName, fontWeight = FontWeight.SemiBold)
-                    Text(String.format(Locale.getDefault(), "%.2f В × %.3f А = %.2f Вт", record.voltageV, record.currentA, record.powerW))
+                    Text(String.format(Locale("ru", "RU"), "%.2f В × %.3f А = %.2f Вт", record.voltageV, record.currentA, record.powerW))
                     Text(
                         when (record.measurementPoint) {
                             UsbMeasurementPoint.ADAPTER_OUTPUT -> "Точка: выход адаптера"
@@ -163,8 +163,8 @@ private fun CableTestPanel(
             ElevatedCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Проверка блока питания по USB-тестеру", fontWeight = FontWeight.SemiBold)
-                    Text(String.format(Locale.getDefault(), "Изменение напряжения: %.2f%% · диапазон: %.2f–%.2f В", assessment.voltageVariationPercent, assessment.minVoltageV, assessment.maxVoltageV), style = MaterialTheme.typography.titleMedium)
-                    Text(String.format(Locale.getDefault(), "Разброс нагрузки: %.2f А · точек: %d", assessment.currentRangeA, assessment.sampleCount))
+                    Text(String.format(Locale("ru", "RU"), "Изменение напряжения: %.2f%% · диапазон: %.2f–%.2f В", assessment.voltageVariationPercent, assessment.minVoltageV, assessment.maxVoltageV), style = MaterialTheme.typography.titleMedium)
+                    Text(String.format(Locale("ru", "RU"), "Разброс нагрузки: %.2f А · точек: %d", assessment.currentRangeA, assessment.sampleCount))
                     Text(assessment.verdict, fontWeight = FontWeight.SemiBold)
                     Text("Оценка относится только к стабильности выхода адаптера в измеренном диапазоне нагрузки. Номинальная мощность, поддержка USB-PD/QC, нагрев и безопасность электрической изоляции этим тестом не подтверждаются.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 }
@@ -314,11 +314,11 @@ private fun CableTestPanel(
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("${index + 1}. ${item.name}", fontWeight = FontWeight.SemiBold)
-                        Text(String.format(Locale.getDefault(), "Медианный ток АКБ: %.0f мА", item.medianCurrentMa), style = MaterialTheme.typography.titleMedium)
-                        Text(String.format(Locale.getDefault(), "Диапазон тока: %.0f–%.0f мА · повторов: %d", item.minCurrentMa, item.maxCurrentMa, item.repetitionCount))
-                        Text(String.format(Locale.getDefault(), "Медианная стабильность: %.0f%% · заряд: %.1f%% · температура: %.1f °C", item.medianStabilityPercent, item.medianBatteryPercent, item.medianTemperatureC))
+                        Text(String.format(Locale("ru", "RU"), "Медианный ток АКБ: %.0f мА", item.medianCurrentMa), style = MaterialTheme.typography.titleMedium)
+                        Text(String.format(Locale("ru", "RU"), "Диапазон тока: %.0f–%.0f мА · повторов: %d", item.minCurrentMa, item.maxCurrentMa, item.repetitionCount))
+                        Text(String.format(Locale("ru", "RU"), "Медианная стабильность: %.0f%% · заряд: %.1f%% · температура: %.1f °C", item.medianStabilityPercent, item.medianBatteryPercent, item.medianTemperatureC))
                         item.medianPowerWatts?.let {
-                            Text(String.format(Locale.getDefault(), "Медианная мощность АКБ: %.2f Вт · записей мощности: %d", it, item.powerSampleCount))
+                            Text(String.format(Locale("ru", "RU"), "Медианная мощность АКБ: %.2f Вт · записей мощности: %d", it, item.powerSampleCount))
                         }
                     }
                 }
@@ -331,9 +331,9 @@ private fun CableTestPanel(
                     Text("${index + 1}. ${record.name}", fontWeight = FontWeight.SemiBold)
                     Text("Стабильность: ${record.stabilityPercent}% · средний ток АКБ: ${record.averageCurrentMa.toInt()} мА")
                     Text("Замеров: ${record.sampleCount} · ${formatTime(record.recordedAt)}", style = MaterialTheme.typography.bodySmall)
-                    record.averagePowerWatts?.let { Text("Мощность АКБ: ${String.format(Locale.getDefault(), "%.2f", it)} Вт") }
+                    record.averagePowerWatts?.let { Text("Мощность АКБ: ${String.format(Locale("ru", "RU"), "%.2f", it)} Вт") }
                     record.batteryPercent?.let { Text("Заряд: ${it}%") }
-                    record.temperatureC?.let { Text("Температура: ${String.format(Locale.getDefault(), "%.1f", it)} °C") }
+                    record.temperatureC?.let { Text("Температура: ${String.format(Locale("ru", "RU"), "%.1f", it)} °C") }
                     TextButton(onClick = { onDelete(record.id) }) { Text("Удалить замер") }
                 }
             }
@@ -400,7 +400,7 @@ internal fun HistoryScreen(
                         Text("${idle.startPercent}% → ${idle.endPercent}%", style = MaterialTheme.typography.titleLarge)
                         Text("Длительность: ${idle.durationMinutes} мин · замеров: ${idle.sampleCount}")
                         Text(
-                            "Темп разряда: ${String.format(Locale.getDefault(), "%.2f", idle.percentPerHour)} п.п./ч"
+                            "Темп разряда: ${String.format(Locale("ru", "RU"), "%.2f", idle.percentPerHour)} п.п./ч"
                         )
                     }
                 }

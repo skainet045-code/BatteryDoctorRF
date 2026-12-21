@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ElevatedCard
@@ -156,6 +157,7 @@ private enum class Screen(val title: String) {
 private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () -> Unit, onEnterNightClock: () -> Unit, onExitNightClock: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(Screen.CHARGE) }
+    var onboardingStep by remember { mutableStateOf(if (context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).getBoolean("onboarding_completed", false)) -1 else 0) }
     var reading by remember { mutableStateOf<BatteryReading?>(null) }
     val screenScope = rememberCoroutineScope()
     var sessions by remember { mutableStateOf(emptyList<ChargeSession>()) }
@@ -628,6 +630,14 @@ private fun ControlScreen(
     ManufacturerProfileSelector(
         selectedProfile = settings.manufacturerProfile,
         onProfileSelected = { onSettingsChange(settings.copy(manufacturerProfile = it)) }
+    )
+    AlertSwitch("Автостарт при подключении зарядки", settings.autoStartOnPower) {
+        onSettingsChange(settings.copy(autoStartOnPower = it))
+    }
+    Text(
+        "Автоматически запускать фоновый мониторинг при подключении питания и останавливать через 1 минуту после отключения. Требуется разрешение на уведомления; Android и прошивка могут ограничивать фоновый запуск.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
     )
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))

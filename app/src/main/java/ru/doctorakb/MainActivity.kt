@@ -147,7 +147,7 @@ private data class DashboardSnapshot(
     val observedDischargeCycles: Double?
 )
 
-private enum class Screen(val title: String) {
+internal enum class Screen(val title: String) {
     CHARGE("Зарядка"),
     HEALTH("Здоровье АКБ"),
     CONTROL("Контроль"),

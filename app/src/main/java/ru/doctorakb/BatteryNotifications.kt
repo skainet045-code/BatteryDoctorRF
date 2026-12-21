@@ -9,6 +9,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object BatteryNotifications {
     const val MONITOR_CHANNEL_ID = "battery_monitoring"
@@ -113,7 +116,10 @@ object BatteryNotifications {
             else -> "Осталось: нет данных"
         }
         val power = watts ?: "нет данных"
-        val body = "Ток: $current | Мощность: $power | Темп.: $temperature | $estimateText"
+        val measuredAt = reading?.recordedAt?.let {
+            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))
+        } ?: "нет данных"
+        val body = "Ток: $current | Мощность: $power | Темп.: $temperature | $estimateText | Замер: $measuredAt"
         return Notification.Builder(context, MONITOR_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)

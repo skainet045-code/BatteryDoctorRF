@@ -430,6 +430,22 @@ internal fun HistoryScreen(
                         if (session.endedAt != null) {
                             Text("Использовано циклов: " + formatCycles(session.usedCycles))
                             Text("Взвешенный износ: " + formatCycles(session.weightedWear))
+                            ChargeSessionRatingCalculator.assess(
+                                session.maxTemperatureC?.toDouble(),
+                                session.endPercent
+                            )?.let { rating ->
+                                Text("Качество зарядки: ${rating.score}/100", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    rating.explanation,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Text(
+                                    "Ориентировочная оценка по температуре и конечному заряду, не лабораторный показатель.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
                         } else {
                             Text("Итог циклов и износа будет рассчитан после отключения питания.")
                         }

@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -146,20 +149,30 @@ internal fun BatteryHeroCard(percent: Int?, charging: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            val animatedProgress by animateFloatAsState(
+                targetValue = (percent ?: 0).coerceIn(0, 100) / 100f,
+                animationSpec = tween(durationMillis = 650),
+                label = "battery-level"
+            )
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(116.dp)) {
                 CircularProgressIndicator(
-                    progress = { (percent ?: 0).coerceIn(0, 100) / 100f },
+                    progress = { animatedProgress },
                     modifier = Modifier.size(112.dp),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
                     strokeWidth = 9.dp
                 )
-                Text(
-                    if (percent == null) "—" else "$percent%",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                AnimatedContent(
+                    targetState = if (percent == null) "—" else "$percent%",
+                    label = "battery-percent"
+                ) { displayedPercent ->
+                    Text(
+                        displayedPercent,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
             Column(
                 modifier = Modifier.weight(1f),

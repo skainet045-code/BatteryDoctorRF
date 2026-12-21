@@ -88,7 +88,11 @@ internal fun ChargingAndHealthDetails(
         reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it).label } ?: "Нет данных"
     )
     if (reading?.charging == true) {
-        InfoCard("Оценка времени до 80%", forecast80?.let(::formatBatteryDuration) ?: "Недостаточно данных")
+        if ((reading.percent ?: 0) >= 80) {
+            InfoCard("Оценка времени до 80%", "Порог 80% достигнут")
+        } else {
+            InfoCard("Оценка времени до 80%", forecast80?.let(::formatBatteryDuration) ?: "Недостаточно данных")
+        }
         InfoCard(
             "Оценка времени до 100%",
             forecast100?.let(::formatBatteryDuration) ?: "Недостаточно данных; выше 80% заряд обычно замедляется"
@@ -170,8 +174,7 @@ internal fun ChargingAndHealthDetails(
             } else {
                 Text(temperatureTrend.label, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    String.format(Locale.getDefault(), "%.1f °C → %.1f °C (%+.1f °C)",
-                        temperatureTrend.startC, temperatureTrend.endC, temperatureTrend.deltaC)
+                    "${BatteryFormatters.temperature(temperatureTrend.startC)} → ${BatteryFormatters.temperature(temperatureTrend.endC)} (${BatteryFormatters.number(temperatureTrend.deltaC, 1, true)} °C)"
                 )
                 Text(
                     "Замеров: ${temperatureTrend.sampleCount} · период: ${temperatureTrend.spanMillis / 1_000L} с",
@@ -232,7 +235,7 @@ private fun metricRange(minimum: Double?, maximum: Double?, decimals: Int): Stri
         1 -> "%.1f"
         else -> "%.2f"
     }
-    return String.format(Locale.getDefault(), "$pattern — $pattern", minimum, maximum)
+    return "${BatteryFormatters.number(minimum, decimals)} — ${BatteryFormatters.number(maximum, decimals)}"
 }
 
 private fun formatBatteryDuration(minutes: Long): String {

@@ -416,21 +416,29 @@ internal fun HistoryScreen(
     if (selectedFilter == HistoryFilter.CABLE_TESTS || selectedFilter == HistoryFilter.USB_TESTER) {
         TextButton(onClick = { selectedFilter = HistoryFilter.ALL }) { Text("← Назад к истории") }
     }
-    Text(if (selectedFilter == HistoryFilter.CABLE_TESTS) "История / Тесты кабеля" else if (selectedFilter == HistoryFilter.USB_TESTER) "История / USB-тестер" else "История", style = MaterialTheme.typography.headlineSmall)
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    PremiumSectionCard(
+        title = if (selectedFilter == HistoryFilter.CABLE_TESTS) "Тесты кабеля" else if (selectedFilter == HistoryFilter.USB_TESTER) "USB-тестер" else "История аккумулятора",
+        subtitle = "Сессии зарядки, разряд в покое и сохранённые измерения"
     ) {
-        HistoryFilter.entries.forEach { filter ->
-            FilterChip(
-                selected = selectedFilter == filter,
-                onClick = { selectedFilter = filter },
-                label = { Text(filter.label) }
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            HistoryFilter.entries.forEach { filter ->
+                FilterChip(
+                    selected = selectedFilter == filter,
+                    onClick = { selectedFilter = filter },
+                    label = { Text(filter.label) }
+                )
+            }
         }
     }
 
     if (showSessions) {
+        PremiumSectionCard(
+            title = "Сессии и разряд",
+            subtitle = "История работы аккумулятора и накопленный износ"
+        ) {
         InfoCard("Сохранено сессий зарядки", sessions.size.toString())
         Text("Разряд в покое", style = MaterialTheme.typography.titleLarge)
         InfoCard("Ночных интервалов", idleSessions.size.toString())
@@ -504,12 +512,16 @@ internal fun HistoryScreen(
                 }
             }
         }
+        }
     }
 
     if (selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CABLE_TESTS ||
         selectedFilter == HistoryFilter.USB_TESTER
     ) {
-        Spacer(Modifier.height(8.dp))
+        PremiumSectionCard(
+            title = "Проверка зарядных комплектов",
+            subtitle = "Сравнение по телеметрии АКБ и ручным показаниям USB-тестера"
+        ) {
         if (selectedFilter != HistoryFilter.USB_TESTER) {
             Text("Тесты кабеля по телеметрии АКБ", style = MaterialTheme.typography.titleLarge)
         }
@@ -523,6 +535,7 @@ internal fun HistoryScreen(
             showCableTests = selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.CABLE_TESTS,
             showUsbTester = selectedFilter == HistoryFilter.ALL || selectedFilter == HistoryFilter.USB_TESTER
         )
+        }
     }
 }
 

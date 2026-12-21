@@ -36,12 +36,12 @@ internal fun HealthScreen(
     Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
     val qualifiedSessions = estimate?.qualifiedSessions ?: 0
     PremiumScale(
-        label = "Состояние аккумулятора",
-        value = health?.toFloat(),
-        valueLabel = health?.let { "$it%" } ?: "Нет данных",
+        label = "Оценка износа аккумулятора",
+        value = health?.let { (100 - it).toFloat() },
+        valueLabel = health?.let { "${100 - it}%" } ?: "Нет данных",
         maximum = 100f,
-        warningAt = 80f,
-        dangerAt = 60f
+        warningAt = 20f,
+        dangerAt = 40f
     )
     ElevatedCard(Modifier.fillMaxWidth().border(1.dp, GlassOutline, RoundedCornerShape(20.dp))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,28 +1,44 @@
 package ru.doctorakb
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
-import androidx.core.content.ContextCompat
 
 /**
- * Restores a monitoring session that the user explicitly left enabled
- * before the device rebooted. The service posts its foreground notification
- * immediately in onStartCommand().
+ * Restores only a monitoring session that the user explicitly left enabled
+ * before reboot. The foreground service posts its notification on startup.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
-        if (!BatteryAlertSettings.isMonitoringEnabled(context)) return
+        if (!BatteryAlertSettings.isMonitoringEnabled(context)) {
+            Log.i(TAG, "Boot restore skipped: monitoring was disabled")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(TAG, "Boot restore skipped: notification permission is missing")
+            return
+        }
 
         val serviceIntent = Intent(context, BatteryMonitorService::class.java)
-            .setAction(BatteryMonitorService.ACTION_AUTO_START)
+            .setAction(BatteryMonitorService.ACTION_BOOT_RESTORE)
         try {
-            ContextCompat.startForegroundService(context, serviceIntent)
-        } catch (error: RuntimeException) {
-            // Android/OEM policy may defer or deny background starts on some devices.
-            Log.e(TAG, "Could not restore battery monitoring after reboot", error)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
+            Log.i(TAG, "Requested monitoring restore after boot")
+        } catch (failure: IllegalStateException) {
+            Log.e(TAG, "Platform rejected monitoring restore after boot", failure)
+        } catch (failure: SecurityException) {
+            Log.e(TAG, "Permission denied while restoring monitoring after boot", failure)
         }
     }
 

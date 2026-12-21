@@ -634,6 +634,14 @@ private fun ControlScreen(
     onOpenOffer: () -> Unit
 ) {
     Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Text(
+            "Полная версия • Без рекламы и подписок • Работает локально без интернета",
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+    }
     Text("Диагностический отчёт", style = MaterialTheme.typography.titleLarge)
     Text(
         "Сводка технических параметров устройства и доступности датчиков. Отчёт формируется локально и передаётся только после вашего нажатия.",

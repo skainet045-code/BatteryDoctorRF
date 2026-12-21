@@ -65,6 +65,14 @@ object BatteryNotifications {
             Intent(context, BatteryMonitorService::class.java).setAction(BatteryMonitorService.ACTION_STOP),
             pendingIntentFlags()
         )
+        // If the user dismisses the ongoing notification, ask the foreground service
+        // to post it again. This does not restart monitoring after an explicit stop.
+        val restoreIntent = PendingIntent.getForegroundService(
+            context, 504,
+            Intent(context, BatteryMonitorService::class.java)
+                .setAction(BatteryMonitorService.ACTION_RESTORE_NOTIFICATION),
+            pendingIntentFlags()
+        )
         val storedData = runCatching {
             BatteryStore(context).use { store ->
                 store.recentReadingsSince(System.currentTimeMillis() - 15L * 60L * 1_000L) to
@@ -131,6 +139,7 @@ object BatteryNotifications {
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setDeleteIntent(restoreIntent)
             .addAction(Notification.Action.Builder(
                 android.R.drawable.ic_menu_revert, "Сброс Мин/Макс", resetIntent
             ).build())

@@ -39,7 +39,7 @@ object BatteryNotifications {
         manager.createNotificationChannel(NotificationChannel(
             ALARM_CHANNEL_ID, "Звуковая тревога аккумулятора", NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Звуковой сигнал при перегреве или достижении предела заряда"
+            description = "Усиленный звуковой сигнал при высокой температуре АКБ"
             enableVibration(true)
             setSound(
                 Settings.System.DEFAULT_ALARM_ALERT_URI,

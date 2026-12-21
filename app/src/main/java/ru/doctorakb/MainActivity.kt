@@ -73,6 +73,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -258,44 +261,48 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     LaunchedEffect(context) {
+        val lifecycleOwner = context as? LifecycleOwner ?: return@LaunchedEffect
         var lastObservedCyclesRefreshAt = 0L
-        if (BatteryAlertSettings.designCapacityMah(context) == null) {
-            val detected = withContext(Dispatchers.IO) { BatteryCapacityProvider.getBatteryCapacityMah(context) }
-            if (detected != null && BatteryAlertSettings.designCapacityMah(context) == null) {
-                BatteryAlertSettings.setDesignCapacityMah(context, detected)
-                designCapacityText = detected.toString()
-            }
-        }
-        while (true) {
-            reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
-            val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
-            val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
-            val data = withContext(Dispatchers.IO) {
-                BatteryStore(context).use { store ->
-                    DashboardSnapshot(
-                        sessions = store.recentSessions(100),
-                        capacity = store.estimatedCapacityMah(reading),
-                        latestReading = store.latestReading(),
-                        sessionReadings = store.currentSessionReadings(),
-                        graphReadings = store.recentReadingsSince(windowStart),
-                        observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
-                    )
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (BatteryAlertSettings.designCapacityMah(context) == null) {
+                val detected = withContext(Dispatchers.IO) { BatteryCapacityProvider.getBatteryCapacityMah(context) }
+                if (detected != null && BatteryAlertSettings.designCapacityMah(context) == null) {
+                    BatteryAlertSettings.setDesignCapacityMah(context, detected)
+                    designCapacityText = detected.toString()
                 }
             }
-            sessions = data.sessions
-            idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
-            estimatedCapacity = data.capacity
-            if (reading == null) reading = data.latestReading
-            sessionReadings = data.sessionReadings
-            graphReadings = data.graphReadings
-            data.observedDischargeCycles?.let {
-                observedDischargeCycles = it
-                lastObservedCyclesRefreshAt = System.currentTimeMillis()
+            // Dashboard polling is UI work; the user-enabled foreground service samples in background.
+            while (true) {
+                reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
+                val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
+                val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
+                val data = withContext(Dispatchers.IO) {
+                    BatteryStore(context).use { store ->
+                        DashboardSnapshot(
+                            sessions = store.recentSessions(100),
+                            capacity = store.estimatedCapacityMah(reading),
+                            latestReading = store.latestReading(),
+                            sessionReadings = store.currentSessionReadings(),
+                            graphReadings = store.recentReadingsSince(windowStart),
+                            observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
+                        )
+                    }
+                }
+                sessions = data.sessions
+                idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
+                estimatedCapacity = data.capacity
+                if (reading == null) reading = data.latestReading
+                sessionReadings = data.sessionReadings
+                graphReadings = data.graphReadings
+                data.observedDischargeCycles?.let {
+                    observedDischargeCycles = it
+                    lastObservedCyclesRefreshAt = System.currentTimeMillis()
+                }
+                monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
+                notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                delay(5_000)
             }
-            monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
-            notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-            delay(5_000)
         }
     }
 
@@ -437,10 +444,13 @@ private fun ChargeScreen(
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold
     )
-    LinearProgressIndicator(
-        progress = { (percent ?: 0) / 100f },
-        modifier = Modifier.fillMaxWidth()
-    )
+    // Do not render a fabricated 0% when the system has no battery percentage.
+    if (percent != null) {
+        LinearProgressIndicator(
+            progress = { percent / 100f },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
     val status = when {
         reading == null -> "Нет данных от системы"
         reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"

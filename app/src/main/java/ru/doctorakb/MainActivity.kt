@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -156,7 +157,23 @@ private enum class Screen(val title: String) {
 @Composable
 private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () -> Unit, onEnterNightClock: () -> Unit, onExitNightClock: () -> Unit) {
     val context = LocalContext.current
-    var selected by remember { mutableStateOf(Screen.CHARGE) }
+    val uiStatePreferences = remember(context) {
+        context.getSharedPreferences("doctor_akb_ui_state", Context.MODE_PRIVATE)
+    }
+    var selected by remember {
+        mutableStateOf(
+            uiStatePreferences.getString("last_screen", Screen.CHARGE.name)
+                ?.let { saved -> Screen.entries.firstOrNull { it.name == saved } }
+                ?: Screen.CHARGE
+        )
+    }
+    val screenScrollState = rememberScrollState()
+    LaunchedEffect(selected) {
+        screenScrollState.scrollTo(uiStatePreferences.getInt("scroll_" + selected.name, 0))
+        snapshotFlow { screenScrollState.value }.collect { offset ->
+            uiStatePreferences.edit().putInt("scroll_" + selected.name, offset).apply()
+        }
+    }
     var onboardingStep by remember { mutableStateOf(if (context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).getBoolean("onboarding_completed", false)) -1 else 0) }
     var reading by remember { mutableStateOf<BatteryReading?>(null) }
     val screenScope = rememberCoroutineScope()
@@ -324,7 +341,10 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                     Screen.entries.forEach { screen ->
                         NavigationBarItem(
                             selected = selected == screen,
-                            onClick = { selected = screen },
+                            onClick = {
+                                selected = screen
+                                uiStatePreferences.edit().putString("last_screen", screen.name).apply()
+                            },
                             icon = {
                                 Icon(
                                     imageVector = when (screen) {
@@ -348,7 +368,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
-                    .then(if (pipMode) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                    .then(if (pipMode) Modifier else Modifier.verticalScroll(screenScrollState))
                     .padding(if (pipMode) 8.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(if (pipMode) 4.dp else 16.dp)
             ) {

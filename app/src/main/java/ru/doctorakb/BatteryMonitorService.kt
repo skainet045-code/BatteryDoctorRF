@@ -216,7 +216,7 @@ class BatteryMonitorService : Service() {
             }
             return START_NOT_STICKY
         }
-        if (intent?.action !in setOf(ACTION_START, ACTION_AUTO_START, ACTION_BOOT_RESTORE) && !BatteryAlertSettings.isMonitoringEnabled(this)) {
+        if (intent?.action != ACTION_START && intent?.action != ACTION_AUTO_START && intent?.action != ACTION_BOOT_RESTORE && !BatteryAlertSettings.isMonitoringEnabled(this)) {
             stopSelf(startId)
             return START_NOT_STICKY
         }

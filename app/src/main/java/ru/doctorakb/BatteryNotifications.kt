@@ -9,7 +9,6 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.provider.Settings
 import android.os.BatteryManager
-import android.os.Build
 
 object BatteryNotifications {
     const val MONITOR_CHANNEL_ID = "battery_monitoring"
@@ -168,7 +167,7 @@ object BatteryNotifications {
                 postAlert(
                     manager, context, ALERT_HIGH_ID,
                     "Достигнут предел зарядки", "Уровень заряда достиг $percent%.",
-                    fullScreen = settings.alarmScreenEnabled
+                    alarmSound = settings.alarmScreenEnabled
                 )
                 spokenMessages += "Достигнут установленный предел зарядки: $percent процентов."
             }
@@ -235,7 +234,7 @@ object BatteryNotifications {
         id: Int,
         title: String,
         message: String,
-        fullScreen: Boolean = false
+        alarmSound: Boolean = false
     ) {
         val alarmIntent = PendingIntent.getActivity(
             context, 701 + id,
@@ -245,18 +244,13 @@ object BatteryNotifications {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             pendingIntentFlags()
         )
-        val builder = Notification.Builder(context, if (fullScreen) ALARM_CHANNEL_ID else ALERT_CHANNEL_ID)
+        val builder = Notification.Builder(context, if (alarmSound) ALARM_CHANNEL_ID else ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)
             .setContentText(message)
             .setContentIntent(alarmIntent)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ALARM)
-        val fullScreenAllowed = fullScreen && (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-                runCatching { manager.canUseFullScreenIntent() }.getOrDefault(false)
-            )
-        if (fullScreenAllowed) builder.setFullScreenIntent(alarmIntent, true)
         manager.notify(id, builder.build())
     }
 

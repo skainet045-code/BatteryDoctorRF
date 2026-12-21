@@ -75,6 +75,13 @@ class BatteryMonitorService : Service() {
     }
     private val powerConnectionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            // A cable transition is a high-value telemetry event: sample immediately
+            // instead of waiting for the next periodic tick.
+            if (intent?.action == Intent.ACTION_POWER_CONNECTED ||
+                intent?.action == Intent.ACTION_POWER_DISCONNECTED
+            ) {
+                readStickyBatteryIntent()?.let(::recordReading)
+            }
             if (!PowerDisconnectPolicy.shouldStopAfterDisconnect(
                     autoStartEnabled = BatteryAlertSettings.load(applicationContext).autoStartOnPower,
                     startedAutomatically = startedAutomaticallyByPower
@@ -396,7 +403,7 @@ class BatteryMonitorService : Service() {
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val ACTION_RESTORE_NOTIFICATION = "ru.doctorakb.action.RESTORE_MONITOR_NOTIFICATION"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
-        private const val SAMPLE_INTERVAL_MS = 15_000L
+        private const val SAMPLE_INTERVAL_MS = 5_000L
         private const val AUTO_STOP_DELAY_MS = 60_000L
         private const val MAX_PENDING_VOICE_ALERTS = 10
         private const val TAG = "BatteryMonitorService"

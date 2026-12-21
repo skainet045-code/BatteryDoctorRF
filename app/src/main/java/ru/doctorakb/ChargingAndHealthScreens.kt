@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Fill
 import ru.doctorakb.ui.theme.ElectricCyan
@@ -205,6 +206,11 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
     val currentColor = ElectricCyan
     val temperatureColor = MaterialTheme.colorScheme.tertiary
     val haptic = LocalHapticFeedback.current
+    val pulseTransition = rememberInfiniteTransition(label = "chart-pulse")
+    val pulseRadius by pulseTransition.animateFloat(
+        initialValue = 5f, targetValue = 10f,
+        animationSpec = infiniteRepeatable(tween(900)), label = "latest-point-pulse"
+    )
     var selectedIndex by remember(points) { mutableIntStateOf(points.lastIndex) }
     val selected = points.getOrNull(selectedIndex.coerceIn(0, points.lastIndex))
     val interactive = modifier

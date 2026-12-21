@@ -113,11 +113,17 @@ internal fun DoctorNavigationBar(selected: Screen, onSelect: (Screen) -> Unit) {
                 Screen.CONTROL -> Icons.Default.Tune
                 Screen.HISTORY -> Icons.Default.History
             }
+            val compactTitle = when (screen) {
+                Screen.CHARGE -> "Заряд"
+                Screen.HEALTH -> "АКБ"
+                Screen.CONTROL -> "Контроль"
+                Screen.HISTORY -> "История"
+            }
             NavigationBarItem(
                 selected = selected == screen,
                 onClick = { onSelect(screen) },
                 icon = { Icon(icon, contentDescription = screen.title) },
-                label = { Text(screen.title, maxLines = 1) },
+                label = { Text(compactTitle, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                     selectedTextColor = MaterialTheme.colorScheme.primary,

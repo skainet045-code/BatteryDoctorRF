@@ -1,5 +1,7 @@
 package ru.doctorakb
 
+import android.os.Build
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -188,7 +190,7 @@ object BatteryNotifications {
                     manager, context, ALERT_TEMPERATURE_ID,
                     "Повышенная температура АКБ",
                     "Температура батареи достигла ${temperature.toInt()} °C.",
-                    fullScreen = settings.alarmScreenEnabled
+                    alarmSound = settings.alarmScreenEnabled
                 )
                 spokenMessages += "Внимание. Высокая температура аккумулятора: ${temperature.toInt()} градусов."
             }

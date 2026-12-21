@@ -570,7 +570,7 @@ private fun ControlScreen(
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))
     }
-    AlertSwitch("Экран тревоги со звуком", settings.alarmScreenEnabled) {
+    AlertSwitch("Усиленный звук тревоги", settings.alarmScreenEnabled) {
         onSettingsChange(settings.copy(alarmScreenEnabled = it))
     }
     Text(

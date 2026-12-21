@@ -74,13 +74,15 @@ class CableTestMathTest {
     }
 
     @Test
-    fun rejectsSingleKitMissingRepeatsAndOldRecords() {
+    fun allowsOneSavedMeasurementPerKitButRejectsSingleKitAndOldRecords() {
         val now = 1_765_000_000_000L
         val alpha1 = record("Alpha", 1_800.0, 95, 50, 25.0, now - 30_000)
         val alpha2 = record("Alpha", 1_900.0, 95, 50, 25.0, now - 20_000)
         val beta1 = record("Beta", 2_000.0, 95, 50, 25.0, now - 10_000)
         assertNull(CableTestMath.compareChargeKits(listOf(alpha1, alpha2), now))
-        assertNull(CableTestMath.compareChargeKits(listOf(alpha1, beta1), now))
+        val oneEach = CableTestMath.compareChargeKits(listOf(alpha1, beta1), now)!!
+        assertEquals(2, oneEach.size)
+        assertEquals(listOf(1, 1), oneEach.map { it.repetitionCount })
         assertNull(CableTestMath.compareChargeKits(listOf(
             alpha1.copy(recordedAt = now - 3L * 60L * 60L * 1_000L),
             alpha2.copy(recordedAt = now - 3L * 60L * 60L * 1_000L),

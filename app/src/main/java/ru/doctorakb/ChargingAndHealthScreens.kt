@@ -4,14 +4,21 @@ import android.os.BatteryManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Fill
 import ru.doctorakb.ui.theme.ElectricCyan
+import ru.doctorakb.ui.theme.GlassOutline
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -117,7 +124,7 @@ internal fun ChargingAndHealthDetails(
         }
     }
 
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    ElevatedCard(Modifier.fillMaxWidth().border(1.dp, GlassOutline, RoundedCornerShape(20.dp))) {
         Column(
             Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -256,7 +263,7 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
             drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.24f), color.copy(alpha = 0.005f))), style = Fill)
             drawPath(line, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
             val latest = coords.last()
-            drawCircle(color.copy(alpha = 0.22f), 9.dp.toPx(), latest)
+            drawCircle(color.copy(alpha = 0.20f), pulseRadius.dp.toPx(), latest)
             drawCircle(color, 4.dp.toPx(), latest)
             values.minByOrNull { kotlin.math.abs(it.first - points[selectedIndex].recordedAt) }?.let { point ->
                 val x = ((point.first - firstTime) / duration * size.width).toFloat()

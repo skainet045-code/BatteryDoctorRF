@@ -422,12 +422,12 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         },
                         onOpenPrivacyPolicy = {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://skainet045-code.github.io/BatteryDoctorRF/privacy-policy.md")))
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://skainet045-code.github.io/BatteryDoctorRF/privacy-policy.html")))
                             }
                         },
                         onOpenOffer = {
                             runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://skainet045-code.github.io/BatteryDoctorRF/offer.md")))
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://skainet045-code.github.io/BatteryDoctorRF/offer.html")))
                             }
                         }
                     )

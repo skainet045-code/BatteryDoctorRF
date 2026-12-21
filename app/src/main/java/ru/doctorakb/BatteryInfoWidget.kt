@@ -7,10 +7,9 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.glance.Image
 import androidx.glance.ImageProvider
-import androidx.glance.action.ActionCallback
+import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionRunCallback
-import androidx.glance.clickable
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.compose.ui.graphics.Color
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier

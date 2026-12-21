@@ -383,6 +383,7 @@ class BatteryMonitorService : Service() {
         const val ACTION_AUTO_START = "ru.doctorakb.action.AUTO_START_MONITORING"
         const val ACTION_STOP = "ru.doctorakb.action.STOP_MONITORING"
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
+        const val ACTION_RESTORE_NOTIFICATION = "ru.doctorakb.action.RESTORE_MONITOR_NOTIFICATION"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
         private const val AUTO_STOP_DELAY_MS = 60_000L

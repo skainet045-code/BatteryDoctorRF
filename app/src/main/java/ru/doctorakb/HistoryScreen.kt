@@ -103,7 +103,7 @@ private fun CableTestPanel(
         InfoCard("Стабильность показаний", result.stabilityPercent.toString() + "%")
         result.averagePowerWatts?.let { InfoCard("Средняя мощность АКБ", BatteryFormatters.power(it)) }
         result.batteryPercent?.let { InfoCard("Заряд во время теста", "$it%") }
-        result.temperatureC?.let { InfoCard("Температура АКБ", BatteryFormatters.temperature(it)) }
+        result.temperatureC?.let { InfoCard("Температура АКБ", BatteryFormatters.temperature(it.toDouble())) }
         Text("Оценка описывает стабильность тока батареи, а не качество USB-кабеля и не мощность на USB-входе.")
         Button(
             onClick = {

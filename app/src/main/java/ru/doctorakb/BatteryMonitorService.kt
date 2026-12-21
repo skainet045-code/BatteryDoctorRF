@@ -12,7 +12,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -76,10 +78,28 @@ class BatteryMonitorService : Service() {
         BatteryNotifications.createChannels(this)
         speechClosed = false
         textToSpeech = TextToSpeech(applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS && !speechClosed) {
-                val languageStatus = textToSpeech?.setLanguage(Locale("ru", "RU"))
+            if (status != TextToSpeech.SUCCESS || speechClosed) {
+                speechReady = false
+                Log.w(TAG, "Text-to-speech initialization failed: status=$status")
+                return@TextToSpeech
+            }
+            val engine = textToSpeech ?: return@TextToSpeech
+            runCatching {
+                engine.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                val languageStatus = engine.setLanguage(Locale("ru", "RU"))
                 speechReady = languageStatus != TextToSpeech.LANG_MISSING_DATA &&
                     languageStatus != TextToSpeech.LANG_NOT_SUPPORTED
+                if (!speechReady) {
+                    Log.w(TAG, "Russian TTS voice is unavailable: status=$languageStatus")
+                }
+            }.onFailure {
+                speechReady = false
+                Log.e(TAG, "Could not configure text-to-speech", it)
             }
         }
     }
@@ -219,8 +239,19 @@ class BatteryMonitorService : Service() {
         }
     }
     private fun speakAlert(message: String) {
-        if (!speechReady || speechClosed) return
-        textToSpeech?.speak(message, TextToSpeech.QUEUE_ADD, null, "doctor-akb-alert")
+        if (!speechReady || speechClosed) {
+            Log.w(TAG, "Voice alert skipped: TTS is not ready")
+            return
+        }
+        val result = textToSpeech?.speak(
+            message,
+            TextToSpeech.QUEUE_FLUSH,
+            null,
+            "doctor-akb-${System.currentTimeMillis()}"
+        ) ?: TextToSpeech.ERROR
+        if (result == TextToSpeech.ERROR) {
+            Log.e(TAG, "Text-to-speech rejected a voice alert")
+        }
     }
 
     override fun onDestroy() {
@@ -254,5 +285,6 @@ class BatteryMonitorService : Service() {
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
+        private const val TAG = "BatteryMonitorService"
     }
 }

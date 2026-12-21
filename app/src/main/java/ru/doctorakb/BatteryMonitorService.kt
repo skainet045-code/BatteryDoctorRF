@@ -43,6 +43,7 @@ class BatteryMonitorService : Service() {
     @Volatile private var screenOff = false
     private var receiverRegistered = false
     private var screenReceiverRegistered = false
+    private var powerReceiverRegistered = false
     private var explicitStopRequested = false
     @Volatile private var shutdownCleanupCompleted = false
 
@@ -62,6 +63,29 @@ class BatteryMonitorService : Service() {
             }
         }
     }
+    private val powerConnectionReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!BatteryAlertSettings.load(applicationContext).autoStartOnPower) return
+            when (intent?.action) {
+                Intent.ACTION_POWER_CONNECTED -> mainHandler.removeCallbacks(autoStopAfterDisconnect)
+                Intent.ACTION_POWER_DISCONNECTED -> {
+                    mainHandler.removeCallbacks(autoStopAfterDisconnect)
+                    mainHandler.postDelayed(autoStopAfterDisconnect, AUTO_STOP_DELAY_MS)
+                }
+            }
+        }
+    }
+    private val autoStopAfterDisconnect = Runnable {
+        if (BatteryAlertSettings.load(applicationContext).autoStartOnPower && !isPowerConnected()) {
+            startService(Intent(this, BatteryMonitorService::class.java).setAction(ACTION_STOP))
+        }
+    }
+
+    private fun isPowerConnected(): Boolean {
+        val sticky = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return (sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+    }
+
     private val periodicSampler = object : Runnable {
         override fun run() {
             readStickyBatteryIntent()?.let(::recordReading)
@@ -169,6 +193,7 @@ class BatteryMonitorService : Service() {
 
         val sticky = registerBatteryReceiverIfNeeded()
         registerScreenReceiverIfNeeded()
+        registerPowerReceiverIfNeeded()
         if (sticky != null) recordReading(sticky)
         mainHandler.removeCallbacks(periodicSampler)
         mainHandler.postDelayed(periodicSampler, SAMPLE_INTERVAL_MS)
@@ -204,6 +229,21 @@ class BatteryMonitorService : Service() {
             registerReceiver(screenReceiver, filter)
         }
         screenReceiverRegistered = true
+    }
+
+    private fun registerPowerReceiverIfNeeded() {
+        if (powerReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(powerConnectionReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(powerConnectionReceiver, filter)
+        }
+        powerReceiverRegistered = true
     }
 
     private fun recordReading(intent: Intent) {
@@ -267,6 +307,11 @@ class BatteryMonitorService : Service() {
         textToSpeech?.shutdown()
         textToSpeech = null
         mainHandler.removeCallbacks(periodicSampler)
+        mainHandler.removeCallbacks(autoStopAfterDisconnect)
+        if (powerReceiverRegistered) {
+            runCatching { unregisterReceiver(powerConnectionReceiver) }
+            powerReceiverRegistered = false
+        }
         if (receiverRegistered) {
             runCatching { unregisterReceiver(batteryReceiver) }
             receiverRegistered = false
@@ -285,6 +330,7 @@ class BatteryMonitorService : Service() {
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
+        private const val AUTO_STOP_DELAY_MS = 60_000L
         private const val TAG = "BatteryMonitorService"
     }
 }

@@ -162,7 +162,8 @@ class BatteryMonitorService : Service() {
             getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())
                 .apply()
-            updateOngoingNotificationIfVisible(
+            getSystemService(android.app.NotificationManager::class.java).notify(
+                BatteryNotifications.MONITOR_NOTIFICATION_ID,
                 BatteryNotifications.buildOngoing(applicationContext, store.latestReading())
             )
             return START_STICKY
@@ -288,7 +289,8 @@ class BatteryMonitorService : Service() {
                     val spokenMessages = BatteryNotifications.evaluate(applicationContext, reading, alertSettings)
                     if (alertSettings.voiceAlertsEnabled) spokenMessages.forEach(::speakAlert)
                     val updated = BatteryNotifications.buildOngoing(applicationContext, reading)
-                    updateOngoingNotificationIfVisible(updated)
+                    getSystemService(android.app.NotificationManager::class.java)
+                        .notify(BatteryNotifications.MONITOR_NOTIFICATION_ID, updated)
                     BatteryInfoWidget().updateAll(applicationContext)
                     BatteryWideWidgetReceiver.requestUpdate(applicationContext)
                 }
@@ -299,24 +301,6 @@ class BatteryMonitorService : Service() {
             }
         }
     }
-    /**
-     * Android 13+ lets users dismiss a foreground-service notification from the
-     * notification drawer. Do not repost it on every sample after that dismissal:
-     * the foreground service keeps running, while the user's dismissal is respected.
-     */
-    private fun updateOngoingNotificationIfVisible(notification: android.app.Notification) {
-        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
-        val isVisible = runCatching {
-            notificationManager.activeNotifications.any {
-                it.id == BatteryNotifications.MONITOR_NOTIFICATION_ID &&
-                    it.packageName == packageName
-            }
-        }.getOrDefault(false)
-        if (isVisible) {
-            notificationManager.notify(BatteryNotifications.MONITOR_NOTIFICATION_ID, notification)
-        }
-    }
-
     private fun speakAlert(message: String) {
         if (!speechReady || speechClosed) {
             Log.w(TAG, "Voice alert skipped: TTS is not ready")

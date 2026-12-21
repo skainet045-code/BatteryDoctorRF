@@ -23,6 +23,8 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,6 +80,7 @@ import ru.doctorakb.ui.theme.DoctorTheme
 import ru.doctorakb.ui.theme.ElectricCyan
 import ru.doctorakb.ui.theme.EmeraldGreen
 import ru.doctorakb.ui.theme.WarningAmber
+import ru.doctorakb.ui.theme.GlassOutline
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -532,6 +535,14 @@ private fun ChargeScreen(
                 Modifier.weight(1f))
         }
     }
+    PremiumScale(
+        label = "Температура аккумулятора",
+        value = temperature?.toFloat(),
+        valueLabel = BatteryFormatters.temperature(temperature),
+        maximum = 60f,
+        warningAt = 36f,
+        dangerAt = 41f
+    )
 
     val status = when {
         reading == null -> "Нет данных от системы"

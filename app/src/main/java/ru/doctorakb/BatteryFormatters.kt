@@ -14,9 +14,17 @@ object BatteryFormatters {
 
     fun number(value: Double?, decimals: Int = 1, signed: Boolean = false): String {
         if (value == null || !value.isFinite()) return "—"
-        val pattern = (if (signed) "+" else "") + "0" +
-            if (decimals > 0) "." + "0".repeat(decimals.coerceIn(0, 6)) else ""
-        return DecimalFormat(pattern, symbols).format(value)
+        val precision = decimals.coerceIn(0, 6)
+        val pattern = buildString {
+            append('0')
+            if (precision > 0) {
+                append('.')
+                repeat(precision) { append('0') }
+            }
+        }
+        val formatter = DecimalFormat(pattern, symbols)
+        if (signed) formatter.positivePrefix = "+"
+        return formatter.format(value)
     }
 
     fun temperature(value: Double?): String = number(value, 1) + if (value == null) "" else " °C"

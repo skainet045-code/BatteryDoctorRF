@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-feature android:name="android.hardware.battery" android:required="false" />
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -49,14 +49,14 @@
                 android:value="User-enabled live battery readings, charge-session sampling and threshold alerts." />
         </service>
 
-        <receiver
-            android:name=".PowerConnectionReceiver"
-            android:enabled="true"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
-            </intent-filter>
-        </receiver>
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="specialUse"
+            tools:node="merge">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled battery monitoring scheduled while charging." />
+        </service>
 
         <receiver
             android:name=".BatteryWideWidgetReceiver"

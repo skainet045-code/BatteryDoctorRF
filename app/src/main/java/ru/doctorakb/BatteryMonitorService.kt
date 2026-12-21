@@ -129,7 +129,9 @@ class BatteryMonitorService : Service() {
                     BatteryAlertSettings.setMonitoringEnabled(this@BatteryMonitorService, false)
                     withContext(Dispatchers.Main.immediate) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf(startId)
+                        // A repeated or late start command may advance startId during cleanup.
+                        // Stop unconditionally after shutdown has fully completed.
+                        stopSelf()
                     }
                 }
             }

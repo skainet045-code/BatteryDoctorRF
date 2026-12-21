@@ -103,8 +103,8 @@ class BatteryStore(context: Context) :
             db.insertOrThrow("battery_samples", null, reading.toContentValues())
             val active = findOpenSession(db)
 
-            if (ChargeSessionPolicy.isActive(reading.plugged, reading.status) && reading.percent != null) {
-                if (active == null) {
+            if (ChargeSessionPolicy.isActive(reading.plugged, reading.status)) {
+                if (reading.percent != null && active == null) {
                     db.insertOrThrow("charge_sessions", null, ContentValues().apply {
                         put("started_at", reading.recordedAt)
                         put("start_percent", reading.percent)
@@ -114,9 +114,9 @@ class BatteryStore(context: Context) :
                         putNullableFloat("max_temperature_c", reading.temperatureC)
                         putNullableLong("peak_power_mw", reading.chargingPowerMilliWatts)
                     })
-                } else {
+                } else if (active != null) {
                     val values = ContentValues().apply {
-                        put("last_percent", reading.percent)
+                        reading.percent?.let { put("last_percent", it) }
                         reading.chargeCounterMicroAh?.let { put("last_counter_uah", it) }
                         val maxTemp = listOfNotNull(active.maxTemperatureC, reading.temperatureC).maxOrNull()
                         maxTemp?.let { put("max_temperature_c", it.toDouble()) }

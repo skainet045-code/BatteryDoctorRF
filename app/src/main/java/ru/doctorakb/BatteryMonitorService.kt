@@ -38,6 +38,7 @@ class BatteryMonitorService : Service() {
     @Volatile private var screenOff = false
     private var receiverRegistered = false
     private var screenReceiverRegistered = false
+    private var explicitStopRequested = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -91,7 +92,7 @@ class BatteryMonitorService : Service() {
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
-            BatteryAlertSettings.setMonitoringEnabled(this, false)
+            explicitStopRequested = true
             mainHandler.removeCallbacks(periodicSampler)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
@@ -201,6 +202,7 @@ class BatteryMonitorService : Service() {
         }
         serviceScope.cancel()
         store.close()
+        if (explicitStopRequested) BatteryAlertSettings.setMonitoringEnabled(this, false)
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null

@@ -254,7 +254,6 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             Intent(context, BatteryMonitorService::class.java)
                 .setAction(BatteryMonitorService.ACTION_STOP)
         )
-        BatteryAlertSettings.setMonitoringEnabled(context, false)
         monitoring = false
     }
 

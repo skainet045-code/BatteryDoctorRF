@@ -75,7 +75,7 @@ object CableTestMath {
 
         val groups = recent.groupBy { it.name.trim().lowercase(Locale.ROOT) }
             .filterValues { it.isNotEmpty() }
-        if (groups.size < 2 || groups.values.any { it.size < 2 }) return null
+        if (groups.size < 2 || groups.values.any { it.isEmpty() }) return null
 
         val allSoc = recent.map { it.batteryPercent!!.toDouble() }
         val allTemperatures = recent.map { it.temperatureC!! }

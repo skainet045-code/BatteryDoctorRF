@@ -594,6 +594,6 @@
 - На вкладке «Контроль» добавлена статусная плашка «Полная версия • Без рекламы и подписок • Работает локально без интернета».
 - `AndroidManifest.xml` и `app/build.gradle.kts` не изменялись. Разрешение `INTERNET`, новые SDK и платёжные/рекламные зависимости не добавлялись.
 - Изменения находятся в draft PR #32: https://github.com/skainet045-code/BatteryDoctorRF/pull/32.
-- GitHub Actions run #263 (https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/50899991514) проверяет HEAD `96a4c9d2b6204dc8d3dbdc4dbd6207126b7e0479`. Проверка дерева прошла; Android job выполняет `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug`, итог пока ожидается.
+- GitHub Actions run #263 для HEAD `96a4c9d2b6204dc8d3dbdc4dbd6207126b7e0479` был отменён при публикации обновления PROJECT_STATUS. Последующая проверка run #264 (https://github.com/skainet045-code/BatteryDoctorRF/actions/runs/50900280176) выполняется для HEAD `a3eb9a8a90ec11e20306b8a0305bca95ed7ec299`: проверка дерева прошла, Android job выполняет `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug`; итог ожидается.
 - Юридические реквизиты правообладателя ([ФИО], ИНН, ОГРНИП, email) по-прежнему являются незаполненными шаблонными полями; до публикации их необходимо заменить и проверить документы.
 - Следующий шаг: получить итог CI для PR #32, устранить возможные ошибки и обновить этот статус с подтверждённым результатом.

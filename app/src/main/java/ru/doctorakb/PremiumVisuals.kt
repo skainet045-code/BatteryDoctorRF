@@ -85,13 +85,15 @@ internal fun PremiumScale(
         Canvas(Modifier.fillMaxWidth().height(10.dp)) {
             val h = size.height
             drawRoundRect(Color.White.copy(alpha = 0.08f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
-            drawRoundRect(
-                Brush.horizontalGradient(colorStops = arrayOf(0f to EmeraldGreen, (warningAt / maximum).coerceIn(0f, 1f) to WarningAmber, (dangerAt / maximum).coerceIn(0f, 1f) to ThermalCoral)),
-                size = androidx.compose.ui.geometry.Size(size.width * animated, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2)
-            )
-            val markerX = size.width * animated
-            drawLine(Color.White, Offset(markerX, -3.dp.toPx()), Offset(markerX, h + 3.dp.toPx()), 2.dp.toPx())
+            if (value != null) {
+                drawRoundRect(
+                    Brush.horizontalGradient(colorStops = arrayOf(0f to EmeraldGreen, (warningAt / maximum).coerceIn(0f, 1f) to WarningAmber, (dangerAt / maximum).coerceIn(0f, 1f) to ThermalCoral)),
+                    size = androidx.compose.ui.geometry.Size(size.width * animated, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2)
+                )
+                val markerX = size.width * animated
+                drawLine(Color.White, Offset(markerX, -3.dp.toPx()), Offset(markerX, h + 3.dp.toPx()), 2.dp.toPx())
+            }
         }
     }
 }

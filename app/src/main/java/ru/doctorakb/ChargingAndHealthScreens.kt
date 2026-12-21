@@ -83,10 +83,6 @@ internal fun ChargingAndHealthDetails(
         )
     }
 
-    InfoCard(
-        "Тип подключения",
-        reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it).label } ?: "Нет данных"
-    )
     if (reading?.charging == true) {
         if ((reading.percent ?: 0) >= 80) {
             InfoCard("Оценка времени до 80%", "Порог 80% достигнут")

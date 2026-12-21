@@ -93,7 +93,7 @@ object BatteryNotifications {
         }
         val percent = reading?.percent?.let { "$it%" } ?: "Заряд —"
         val watts = reading?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
-            String.format(java.util.Locale.getDefault(), "%+.1f Вт", it)
+            BatteryFormatters.power(it, signed = true)
         }
         val kind = reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it) }
         val state = when {
@@ -110,11 +110,11 @@ object BatteryNotifications {
             watts?.let { append(" (").append(it).append(')') }
         }
         val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
-            ?.let { String.format(java.util.Locale.getDefault(), "%+.0f мА", it) } ?: "нет данных"
+            ?.let { BatteryFormatters.current(it, signed = true) } ?: "нет данных"
         val voltage = reading?.voltageMilliVolts?.takeIf { it > 0 }
-            ?.let { String.format(java.util.Locale.getDefault(), "%.2f В", it / 1_000.0) } ?: "нет данных"
+            ?.let { BatteryFormatters.voltageVolts(it) } ?: "нет данных"
         val temperature = reading?.temperatureC?.takeIf { it.isFinite() }
-            ?.let { String.format(java.util.Locale.getDefault(), "%.1f °C", it) } ?: "нет данных"
+            ?.let { BatteryFormatters.temperature(it.toDouble()) } ?: "нет данных"
         val estimateText = when {
             eta != null -> "До 100%: ~${formatMinutes(eta)}"
             runtime != null -> "Осталось: ~${formatMinutes(runtime)}"

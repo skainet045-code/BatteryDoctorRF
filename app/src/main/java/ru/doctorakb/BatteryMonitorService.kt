@@ -171,6 +171,9 @@ class BatteryMonitorService : Service() {
                     runCatching { store.close() }
                     shutdownCleanupCompleted = true
                     BatteryAlertSettings.setMonitoringEnabled(this@BatteryMonitorService, false)
+                    if (BatteryAlertSettings.load(applicationContext).autoStartOnPower && !isPowerConnected()) {
+                        PowerAutoStart.schedule(applicationContext)
+                    }
                     withContext(Dispatchers.Main.immediate) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         // A repeated or late start command may advance startId during cleanup.

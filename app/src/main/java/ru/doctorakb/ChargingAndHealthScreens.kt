@@ -210,8 +210,8 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(58.dp).height(184.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("Макс\n${chartInteger(currentRange.second)} мА", fontSize = 10.sp, lineHeight = 12.sp)
-                Text("Мин\n${chartInteger(currentRange.first)} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("Макс\n${currentValues.maxOrNull()?.let(::chartInteger) ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("Мин\n${currentValues.minOrNull()?.let(::chartInteger) ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
             }
             Box(Modifier.weight(1f)) {
                 Canvas(Modifier.fillMaxWidth().height(184.dp).pointerInput(points) {
@@ -284,8 +284,8 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
                 }
             }
             Column(Modifier.width(58.dp).height(184.dp), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
-                Text("Макс\n${chartDecimal(temperatureRange.second)} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                Text("Мин\n${chartDecimal(temperatureRange.first)} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text("Макс\n${temperatureValues.maxOrNull()?.let(::chartDecimal) ?: "—"} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text("Мин\n${temperatureValues.minOrNull()?.let(::chartDecimal) ?: "—"} °C", fontSize = 10.sp, lineHeight = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -306,7 +306,7 @@ private fun chartAxisRange(values: List<Double>, minimumSpan: Double): Pair<Doub
 }
 
 private fun chartInteger(value: Double) = String.format(Locale.getDefault(), "%.0f", value)
-private fun chartDecimal(value: Double) = String.format(Locale.getDefault(), "%.1f", value)
+private fun chartDecimal(value: Double) = String.format(Locale("ru", "RU"), "%.1f", value)
 private fun signedChartValue(value: Double) = (if (value > 0) "+" else "") + chartInteger(value)
 
 private fun metricRange(minimum: Double?, maximum: Double?, decimals: Int): String {

@@ -96,7 +96,7 @@ internal fun PremiumScale(
             val h = size.height
             drawRoundRect(Color.White.copy(alpha = 0.08f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
             drawRoundRect(
-                Brush.horizontalGradient(listOf(EmeraldGreen, WarningAmber, ThermalCoral)),
+                Brush.horizontalGradient(colorStops = arrayOf(0f to EmeraldGreen, (warningAt / maximum).coerceIn(0f, 1f) to WarningAmber, (dangerAt / maximum).coerceIn(0f, 1f) to ThermalCoral)),
                 size = androidx.compose.ui.geometry.Size(size.width * animated, h),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2)
             )

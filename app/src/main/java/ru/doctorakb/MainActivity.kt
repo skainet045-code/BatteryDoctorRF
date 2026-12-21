@@ -334,32 +334,13 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    PremiumDoctorTheme {
         Scaffold(
-            topBar = { if (!pipMode && !nightClockMode) TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
+            topBar = { if (!pipMode && !nightClockMode) DoctorTopBar(selected.title) },
             bottomBar = {
-                if (!pipMode && !nightClockMode) NavigationBar {
-                    Screen.entries.forEach { screen ->
-                        NavigationBarItem(
-                            selected = selected == screen,
-                            onClick = {
-                                selected = screen
-                                uiStatePreferences.edit().putString("last_screen", screen.name).apply()
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = when (screen) {
-                                        Screen.CHARGE -> Icons.Default.Bolt
-                                        Screen.HEALTH -> Icons.Default.Favorite
-                                        Screen.CONTROL -> Icons.Default.Tune
-                                        Screen.HISTORY -> Icons.Default.History
-                                    },
-                                    contentDescription = screen.title
-                                )
-                            },
-                            label = { Text(screen.title) }
-                        )
-                    }
+                if (!pipMode && !nightClockMode) DoctorNavigationBar(selected) { screen ->
+                    selected = screen
+                    uiStatePreferences.edit().putString("last_screen", screen.name).apply()
                 }
             }
         ) { padding ->
@@ -537,16 +518,7 @@ private fun ChargeScreen(
     onEnterNightClock: () -> Unit
 ) {
     val percent = reading?.percent
-    Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
-    Text(
-        text = if (percent == null) "Нет данных" else "$percent%",
-        style = MaterialTheme.typography.displayLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold
-    )
-    if (percent != null) {
-        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
-    }
+    BatteryHeroCard(percent = percent, charging = reading?.charging == true)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP", maxLines = 1) }

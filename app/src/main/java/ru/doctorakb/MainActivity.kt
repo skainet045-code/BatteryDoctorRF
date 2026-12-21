@@ -76,6 +76,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import ru.doctorakb.ui.theme.DoctorTheme
 import ru.doctorakb.ui.theme.GlassOutline
+import ru.doctorakb.ui.theme.EmeraldGreen
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -510,9 +511,9 @@ private fun ChargeScreen(
     val temperature = reading?.temperatureC?.toDouble()?.takeIf { it.isFinite() }
     val temperatureColor = when {
         temperature == null -> MaterialTheme.colorScheme.onSurface
-        temperature >= highTemperatureLimitC -> MaterialTheme.colorScheme.error
-        temperature >= highTemperatureLimitC - 5 -> MaterialTheme.colorScheme.tertiary
-        else -> MaterialTheme.colorScheme.onSurface
+        temperature > 41.0 -> MaterialTheme.colorScheme.error
+        temperature >= 36.0 -> MaterialTheme.colorScheme.tertiary
+        else -> EmeraldGreen
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

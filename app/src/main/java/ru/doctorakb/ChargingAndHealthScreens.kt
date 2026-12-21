@@ -88,6 +88,10 @@ internal fun ChargingAndHealthDetails(
         )
     }
 
+    PremiumSectionCard(
+        title = if (reading?.charging == true) "Прогноз зарядки" else "Прогноз работы от АКБ",
+        subtitle = "Расчёт по текущим измерениям; при нехватке данных прогноз не подменяется"
+    ) {
     if (reading?.charging == true) {
         if ((reading.percent ?: 0) >= 80) {
             InfoCard("Оценка времени до 80%", "Порог 80% достигнут")
@@ -129,13 +133,10 @@ internal fun ChargingAndHealthDetails(
             )
         }
     }
+    }
 
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Мин / Макс за сессию", style = MaterialTheme.typography.titleMedium)
+    PremiumSectionCard(title = "Мин / Макс за сессию", subtitle = "Экстремальные значения текущей сессии") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (session.isEmpty()) {
                 Text(
                     "Показатели появятся после поступления замеров текущей сессии.",
@@ -155,9 +156,8 @@ internal fun ChargingAndHealthDetails(
         }
     }
 
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Ток и температура за 15 минут", style = MaterialTheme.typography.titleMedium)
+    PremiumSectionCard(title = "График за 15 минут", subtitle = "Динамика тока и температуры по реальным замерам") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (graph.size < 2) {
                 Text(
                     "График появится после накопления нескольких реальных замеров при включённом мониторинге.",
@@ -181,9 +181,8 @@ internal fun ChargingAndHealthDetails(
     val temperatureTrend = remember(graphReadings, reading?.recordedAt) {
         BatteryTemperatureTrend.assess(graphReadings + listOfNotNull(reading), System.currentTimeMillis())
     }
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Температура за последние 3 минуты", style = MaterialTheme.typography.titleMedium)
+    PremiumSectionCard(title = "Температура за 3 минуты", subtitle = "Краткосрочная динамика нагрева") {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (temperatureTrend == null) {
                 Text(
                     "Для оценки нужны минимум 3 реальных замера с интервалом не менее минуты. Включите мониторинг; пропущенные показания не заменяются.",

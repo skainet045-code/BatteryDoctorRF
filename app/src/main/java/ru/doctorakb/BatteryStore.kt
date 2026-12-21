@@ -104,17 +104,19 @@ class BatteryStore(context: Context) :
             val active = findOpenSession(db)
 
             if (ChargeSessionPolicy.isActive(reading.plugged, reading.status)) {
-                if (reading.percent != null && active == null) {
-                    db.insertOrThrow("charge_sessions", null, ContentValues().apply {
-                        put("started_at", reading.recordedAt)
-                        put("start_percent", reading.percent)
-                        put("last_percent", reading.percent)
-                        putNullableLong("start_counter_uah", reading.chargeCounterMicroAh)
-                        putNullableLong("last_counter_uah", reading.chargeCounterMicroAh)
-                        putNullableFloat("max_temperature_c", reading.temperatureC)
-                        putNullableLong("peak_power_mw", reading.chargingPowerMilliWatts)
-                    })
-                } else if (ChargeSessionPolicy.shouldCloseSession(active != null, reading.plugged, reading.status)) {
+                if (active == null) {
+                    if (reading.percent != null) {
+                        db.insertOrThrow("charge_sessions", null, ContentValues().apply {
+                            put("started_at", reading.recordedAt)
+                            put("start_percent", reading.percent)
+                            put("last_percent", reading.percent)
+                            putNullableLong("start_counter_uah", reading.chargeCounterMicroAh)
+                            putNullableLong("last_counter_uah", reading.chargeCounterMicroAh)
+                            putNullableFloat("max_temperature_c", reading.temperatureC)
+                            putNullableLong("peak_power_mw", reading.chargingPowerMilliWatts)
+                        })
+                    }
+                } else {
                     val values = ContentValues().apply {
                         reading.percent?.let { put("last_percent", it) }
                         reading.chargeCounterMicroAh?.let { put("last_counter_uah", it) }
@@ -125,7 +127,7 @@ class BatteryStore(context: Context) :
                     }
                     db.update("charge_sessions", values, "id = ?", arrayOf(active.id.toString()))
                 }
-            } else if (active != null) {
+            } else if (active != null && ChargeSessionPolicy.shouldCloseSession(true, reading.plugged, reading.status)) {
                 val values = ContentValues().apply {
                     put("ended_at", reading.recordedAt)
                     put("end_percent", reading.percent ?: active.lastPercent)

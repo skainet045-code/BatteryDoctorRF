@@ -168,8 +168,9 @@ object BatteryNotifications {
             if (high) {
                 postAlert(
                     manager, context, ALERT_HIGH_ID,
-                    "Достигнут предел зарядки", "Уровень заряда достиг $percent%.",
-                    alarmSound = settings.alarmScreenEnabled
+                    "Достигнут предел зарядки", "Уровень заряда достиг $percent%."
+                    // Use the ordinary notification channel here: the alarm channel can
+                    // play a system alarm tone that is too persistent for a charge threshold.
                 )
                 spokenMessages += "Достигнут установленный предел зарядки: $percent процентов."
             }

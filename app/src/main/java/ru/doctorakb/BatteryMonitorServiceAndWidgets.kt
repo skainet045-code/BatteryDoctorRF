@@ -73,10 +73,16 @@ class BatteryWideWidgetReceiver : AppWidgetProvider() {
                             setViewVisibility(R.id.widget_wide_temperature_group, if (metricMode == WidgetMetricMode.ALL || metricMode == WidgetMetricMode.TEMPERATURE) android.view.View.VISIBLE else android.view.View.GONE)
                             if (metricMode == WidgetMetricMode.POWER) {
                                 setTextViewText(R.id.widget_wide_charge_label, "Мощность АКБ")
-                                setTextViewText(R.id.widget_wide_charge, reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.1f Вт", it) } ?: "—")
-                            } else setTextViewText(R.id.widget_wide_charge_label, "Заряд")
-
-                            setTextViewText(R.id.widget_wide_charge, reading?.percent?.let { "$it%" } ?: "—")
+                                setTextViewText(
+                                    R.id.widget_wide_charge,
+                                    reading?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
+                                        String.format(Locale.getDefault(), "%+.1f Вт", it)
+                                    } ?: "—"
+                                )
+                            } else {
+                                setTextViewText(R.id.widget_wide_charge_label, "Заряд")
+                                setTextViewText(R.id.widget_wide_charge, reading?.percent?.let { "$it%" } ?: "—")
+                            }
                             setTextViewText(
                                 R.id.widget_wide_current,
                                 reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }?.let {

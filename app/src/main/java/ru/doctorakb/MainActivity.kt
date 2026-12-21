@@ -292,6 +292,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         if (settings.autoStartOnPower) PowerAutoStart.schedule(context)
         val lifecycleOwner = context as? LifecycleOwner ?: return@LaunchedEffect
         var lastObservedCyclesRefreshAt = 0L
+        var lastDashboardSnapshotRefreshAt = 0L
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (BatteryAlertSettings.designCapacityMah(context) == null) {
                 val detected = withContext(Dispatchers.IO) { BatteryCapacityProvider.getBatteryCapacityMah(context) }
@@ -300,37 +301,42 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                     designCapacityText = detected.toString()
                 }
             }
-            // Dashboard polling is UI work; the user-enabled foreground service samples in background.
+            // Live telemetry refreshes quickly; database-backed history is refreshed less often
+            // to keep scrolling and animations smooth without repeatedly opening SQLite.
             while (true) {
                 reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
-                val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
-                val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
-                val data = withContext(Dispatchers.IO) {
-                    BatteryStore(context).use { store ->
-                        DashboardSnapshot(
-                            sessions = store.recentSessions(100),
-                            capacity = store.estimatedCapacityMah(reading),
-                            latestReading = store.latestReading(),
-                            sessionReadings = store.currentSessionReadings(),
-                            graphReadings = store.recentReadingsSince(windowStart),
-                            observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
-                        )
+                val now = System.currentTimeMillis()
+                if (now - lastDashboardSnapshotRefreshAt >= DASHBOARD_SNAPSHOT_INTERVAL_MS) {
+                    val windowStart = now - 15L * 60L * 1_000L
+                    val refreshObservedCycles = now - lastObservedCyclesRefreshAt >= 60_000L
+                    val data = withContext(Dispatchers.IO) {
+                        BatteryStore(context).use { store ->
+                            DashboardSnapshot(
+                                sessions = store.recentSessions(100),
+                                capacity = store.estimatedCapacityMah(reading),
+                                latestReading = store.latestReading(),
+                                sessionReadings = store.currentSessionReadings(),
+                                graphReadings = store.recentReadingsSince(windowStart),
+                                observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
+                            )
+                        }
                     }
-                }
-                sessions = data.sessions
-                idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
-                estimatedCapacity = data.capacity
-                if (reading == null) reading = data.latestReading
-                sessionReadings = data.sessionReadings
-                graphReadings = data.graphReadings
-                data.observedDischargeCycles?.let {
-                    observedDischargeCycles = it
-                    lastObservedCyclesRefreshAt = System.currentTimeMillis()
+                    sessions = data.sessions
+                    idleSessions = withContext(Dispatchers.IO) { IdleDrainTracker(context).load() }
+                    estimatedCapacity = data.capacity
+                    if (reading == null) reading = data.latestReading
+                    sessionReadings = data.sessionReadings
+                    graphReadings = data.graphReadings
+                    data.observedDischargeCycles?.let {
+                        observedDischargeCycles = it
+                        lastObservedCyclesRefreshAt = now
+                    }
+                    lastDashboardSnapshotRefreshAt = now
                 }
                 monitoring = BatteryAlertSettings.isMonitoringEnabled(context)
                 notificationPermissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                delay(5_000)
+                delay(DASHBOARD_TELEMETRY_INTERVAL_MS)
             }
         }
     }
@@ -617,6 +623,10 @@ private fun MetricTile(title: String, value: String, valueColor: Color, modifier
         }
     }
 }
+
+@Composable
+private const val DASHBOARD_TELEMETRY_INTERVAL_MS = 2_000L
+private const val DASHBOARD_SNAPSHOT_INTERVAL_MS = 10_000L
 
 @Composable
 private fun SummaryRow(label: String, value: String) {

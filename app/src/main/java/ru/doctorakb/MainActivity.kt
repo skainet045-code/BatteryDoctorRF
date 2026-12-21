@@ -72,6 +72,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -336,6 +337,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
 
     PremiumDoctorTheme {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = { if (!pipMode && !nightClockMode) DoctorTopBar(selected.title) },
             bottomBar = {
                 if (!pipMode && !nightClockMode) DoctorNavigationBar(selected) { screen ->
@@ -350,6 +352,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background, Color(0xFF101A14))))
                     .then(if (pipMode) Modifier else Modifier.verticalScroll(screenScrollState))
                     .padding(if (pipMode) 8.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(if (pipMode) 4.dp else 16.dp)
@@ -521,8 +524,8 @@ private fun ChargeScreen(
     BatteryHeroCard(percent = percent, charging = reading?.charging == true)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP", maxLines = 1) }
-            Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)", maxLines = 1) }
+            Button(onClick = onEnterPip, modifier = Modifier.weight(1f)) { Text("Открыть мини-окно PiP", maxLines = 2, textAlign = TextAlign.Center) }
+            Button(onClick = onEnterNightClock, modifier = Modifier.weight(1f)) { Text("Ночные часы (OLED)", maxLines = 2, textAlign = TextAlign.Center) }
         }
     }
 
@@ -642,128 +645,111 @@ private fun ControlScreen(
     backupMessage: String?,
     onShareDiagnostics: () -> Unit
 ) {
-    Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
-    Text("Диагностический отчёт", style = MaterialTheme.typography.titleLarge)
-    Text(
-        "Сводка технических параметров устройства и доступности датчиков. Отчёт формируется локально и передаётся только после вашего нажатия.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    Button(onClick = onShareDiagnostics) { Text("Поделиться диагностическим отчётом") }
-    Text("Резервная копия", style = MaterialTheme.typography.titleLarge)
-    Text(
-        "Экспорт и восстановление истории, измерений и настроек в JSON (до 20 000 замеров и 2 000 сессий). Импорт заменяет текущие локальные данные.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onExportBackup) { Text("Экспорт JSON") }
-        Button(onClick = onImportBackup) { Text("Импорт JSON") }
-    }
-    backupMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
-    InfoCard("Мониторинг", if (monitoring) "Активен" else "Остановлен")
-    Button(onClick = if (monitoring) onStop else onStart) {
-        Text(if (monitoring) "Остановить мониторинг" else "Запустить мониторинг")
-    }
-    if (!notificationPermissionGranted) {
-        Text(
-            "Для уведомлений фонового мониторинга требуется разрешение Android 13 и новее.",
-            color = MaterialTheme.colorScheme.secondary,
-            style = MaterialTheme.typography.bodySmall
-        )
-        if (notificationSettingsRequired) {
-            Button(onClick = onOpenNotificationSettings) { Text("Открыть настройки уведомлений") }
-        }
-    }
-    Spacer(Modifier.height(4.dp))
-    Text("Ток батареи", style = MaterialTheme.typography.titleLarge)
-    Text(
-        "Единицы показаний датчика. Авто — прежняя эвристика; выберите мА или мкА, если известна особенность прошивки.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        listOf(
-            CurrentUnit.AUTO to "Авто",
-            CurrentUnit.MILLIAMPS to "мА",
-            CurrentUnit.MICROAMPS to "мкА",
-            CurrentUnit.DIVIDE_BY_TEN to "÷10"
-        ).forEach { (unit, label) ->
-            Button(
-                onClick = { onSettingsChange(settings.copy(currentUnit = unit)) },
-                enabled = settings.currentUnit != unit,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
+        PremiumSectionCard(
+            title = "Диагностический отчёт",
+            subtitle = "Сводка технических параметров устройства и доступности датчиков. Отчёт формируется локально и передаётся только после вашего нажатия."
+        ) {
+            Button(onClick = onShareDiagnostics, modifier = Modifier.fillMaxWidth()) {
+                Text("Поделиться диагностическим отчётом")
             }
         }
+        PremiumSectionCard(
+            title = "Резервная копия",
+            subtitle = "Экспорт и восстановление истории, измерений и настроек в JSON (до 20 000 замеров и 2 000 сессий). Импорт заменяет текущие локальные данные."
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onExportBackup, modifier = Modifier.weight(1f)) { Text("Экспорт JSON") }
+                Button(onClick = onImportBackup, modifier = Modifier.weight(1f)) { Text("Импорт JSON") }
+            }
+            backupMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
+        }
+        PremiumSectionCard(
+            title = "Фоновый мониторинг",
+            subtitle = if (monitoring) "Мониторинг сейчас активен. Измерения сохраняются локально." else "Мониторинг остановлен. Запустите его, чтобы записывать сессии и получать оповещения."
+        ) {
+            Button(onClick = if (monitoring) onStop else onStart, modifier = Modifier.fillMaxWidth()) {
+                Text(if (monitoring) "Остановить мониторинг" else "Запустить мониторинг")
+            }
+            if (!notificationPermissionGranted) {
+                Text("Для уведомлений фонового мониторинга требуется разрешение Android 13 и новее.",
+                    color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                if (notificationSettingsRequired) {
+                    Button(onClick = onOpenNotificationSettings, modifier = Modifier.fillMaxWidth()) {
+                        Text("Открыть настройки уведомлений")
+                    }
+                }
+            }
+        }
+        PremiumSectionCard(
+            title = "Точность измерений",
+            subtitle = "Настройки интерпретации тока и поведения приложения в фоне."
+        ) {
+            Text("Единицы показаний датчика. Авто — прежняя эвристика; выберите мА или мкА, если известна особенность прошивки.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(CurrentUnit.AUTO to "Авто", CurrentUnit.MILLIAMPS to "мА",
+                    CurrentUnit.MICROAMPS to "мкА", CurrentUnit.DIVIDE_BY_TEN to "÷10").forEach { (unit, label) ->
+                    Button(
+                        onClick = { onSettingsChange(settings.copy(currentUnit = unit)) },
+                        enabled = settings.currentUnit != unit,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip) }
+                }
+            }
+            ManufacturerProfileSelector(
+                selectedProfile = settings.manufacturerProfile,
+                onProfileSelected = { onSettingsChange(settings.copy(manufacturerProfile = it)) }
+            )
+            AlertSwitch("Автостарт при подключении зарядки", settings.autoStartOnPower) {
+                onSettingsChange(settings.copy(autoStartOnPower = it))
+            }
+            Text("Запускать мониторинг при подключении питания. Если он запущен автоматически, остановить через 1 минуту после отключения. Ручной запуск продолжает мониторинг после отключения зарядки. Требуется разрешение на уведомления.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
+                onSettingsChange(settings.copy(invertCurrentSign = it))
+            }
+            Text("Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            BatteryOptimizationCard(ignoringOptimizations = batteryOptimizationIgnored, onOpenSettings = onOpenBatteryOptimization)
+        }
+        PremiumSectionCard(
+            title = "Пороги оповещений",
+            subtitle = "Выберите, при каких условиях приложение должно предупреждать вас. Уведомления без мелодии, голос — по отдельной настройке."
+        ) {
+            AlertSwitch("Низкий уровень заряда", settings.lowBatteryEnabled) {
+                onSettingsChange(settings.copy(lowBatteryEnabled = it))
+            }
+            Text("Оповещать при заряде " + settings.lowBatteryPercent + "% или ниже")
+            Slider(value = settings.lowBatteryPercent.toFloat(),
+                onValueChange = { onSettingsChange(settings.copy(lowBatteryPercent = it.toInt())) },
+                valueRange = 5f..50f, steps = 44, enabled = settings.lowBatteryEnabled)
+            AlertSwitch("Предел зарядки", settings.highChargeEnabled) {
+                onSettingsChange(settings.copy(highChargeEnabled = it))
+            }
+            Text("Оповещать при достижении " + settings.highChargePercent + "%")
+            Slider(value = settings.highChargePercent.toFloat(),
+                onValueChange = { onSettingsChange(settings.copy(highChargePercent = it.toInt())) },
+                valueRange = 50f..100f, steps = 49, enabled = settings.highChargeEnabled)
+            AlertSwitch("Высокая температура", settings.highTemperatureEnabled) {
+                onSettingsChange(settings.copy(highTemperatureEnabled = it))
+            }
+            Text("Оповещать от " + settings.highTemperatureC + " °C")
+            Slider(value = settings.highTemperatureC.toFloat(),
+                onValueChange = { onSettingsChange(settings.copy(highTemperatureC = it.toInt())) },
+                valueRange = 35f..60f, steps = 24, enabled = settings.highTemperatureEnabled)
+            AlertSwitch("Полная зарядка", settings.fullChargeEnabled) {
+                onSettingsChange(settings.copy(fullChargeEnabled = it))
+            }
+            AlertSwitch("Голосовые оповещения", settings.voiceAlertsEnabled) {
+                onSettingsChange(settings.copy(voiceAlertsEnabled = it))
+            }
+            Text("Русская речь при достижении установленного предела заряда (по умолчанию 80%) и при перегреве. Работает, когда включён мониторинг и доступны голосовые данные русского языка.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        }
     }
-    ManufacturerProfileSelector(
-        selectedProfile = settings.manufacturerProfile,
-        onProfileSelected = { onSettingsChange(settings.copy(manufacturerProfile = it)) }
-    )
-    AlertSwitch("Автостарт при подключении зарядки", settings.autoStartOnPower) {
-        onSettingsChange(settings.copy(autoStartOnPower = it))
-    }
-    Text(
-        "Запускать мониторинг при подключении питания. Если он запущен автоматически, остановить через 1 минуту после отключения. Ручной запуск продолжает мониторинг после отключения зарядки. Требуется разрешение на уведомления.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
-        onSettingsChange(settings.copy(invertCurrentSign = it))
-    }
-    Text(
-        "Все оповещения приходят без мелодии и озвучиваются голосом приложения.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    Text(
-        "Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    BatteryOptimizationCard(
-        ignoringOptimizations = batteryOptimizationIgnored,
-        onOpenSettings = onOpenBatteryOptimization
-    )
-    Text("Пороги оповещений", style = MaterialTheme.typography.titleLarge)
-    AlertSwitch("Низкий уровень заряда", settings.lowBatteryEnabled) {
-        onSettingsChange(settings.copy(lowBatteryEnabled = it))
-    }
-    Text("Оповещать при заряде " + settings.lowBatteryPercent + "% или ниже")
-    Slider(value = settings.lowBatteryPercent.toFloat(),
-        onValueChange = { onSettingsChange(settings.copy(lowBatteryPercent = it.toInt())) },
-        valueRange = 5f..50f, steps = 44, enabled = settings.lowBatteryEnabled)
-    AlertSwitch("Предел зарядки", settings.highChargeEnabled) {
-        onSettingsChange(settings.copy(highChargeEnabled = it))
-    }
-    Text("Оповещать при достижении " + settings.highChargePercent + "%")
-    Slider(value = settings.highChargePercent.toFloat(),
-        onValueChange = { onSettingsChange(settings.copy(highChargePercent = it.toInt())) },
-        valueRange = 50f..100f, steps = 49, enabled = settings.highChargeEnabled)
-    AlertSwitch("Высокая температура", settings.highTemperatureEnabled) {
-        onSettingsChange(settings.copy(highTemperatureEnabled = it))
-    }
-    Text("Оповещать от " + settings.highTemperatureC + " °C")
-    Slider(value = settings.highTemperatureC.toFloat(),
-        onValueChange = { onSettingsChange(settings.copy(highTemperatureC = it.toInt())) },
-        valueRange = 35f..60f, steps = 24, enabled = settings.highTemperatureEnabled)
-    AlertSwitch("Полная зарядка", settings.fullChargeEnabled) {
-        onSettingsChange(settings.copy(fullChargeEnabled = it))
-    }
-    AlertSwitch("Голосовые оповещения", settings.voiceAlertsEnabled) {
-        onSettingsChange(settings.copy(voiceAlertsEnabled = it))
-    }
-    Text(
-        "Русская речь при достижении установленного предела заряда (по умолчанию 80%) и при перегреве. Работает, когда включён мониторинг и доступны голосовые данные русского языка.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
-    )
-    Text(
-        "Мониторинг запускается пользователем и показывает постоянное уведомление. Сбор и хранение измерений выполняются локально.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
-    )
 }
 
 @Composable

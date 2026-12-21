@@ -63,7 +63,7 @@ class PowerAutoStartWorker(
             setForeground(foreground)
 
             val serviceIntent = Intent(applicationContext, BatteryMonitorService::class.java)
-                .setAction(BatteryMonitorService.ACTION_START)
+                .setAction(BatteryMonitorService.ACTION_AUTO_START)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 applicationContext.startForegroundService(serviceIntent)
             } else {

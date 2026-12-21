@@ -45,6 +45,8 @@ class BatteryMonitorService : Service() {
     private var screenReceiverRegistered = false
     private var powerReceiverRegistered = false
     private var explicitStopRequested = false
+    private var startedAutomaticallyByPower = false
+    private var hasEnteredForeground = false
     @Volatile private var shutdownCleanupCompleted = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -65,7 +67,10 @@ class BatteryMonitorService : Service() {
     }
     private val powerConnectionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (!BatteryAlertSettings.load(applicationContext).autoStartOnPower) return
+            if (!PowerDisconnectPolicy.shouldStopAfterDisconnect(
+                    autoStartEnabled = BatteryAlertSettings.load(applicationContext).autoStartOnPower,
+                    startedAutomatically = startedAutomaticallyByPower
+                )) return
             when (intent?.action) {
                 Intent.ACTION_POWER_CONNECTED -> mainHandler.removeCallbacks(autoStopAfterDisconnect)
                 Intent.ACTION_POWER_DISCONNECTED -> {
@@ -76,7 +81,10 @@ class BatteryMonitorService : Service() {
         }
     }
     private val autoStopAfterDisconnect = Runnable {
-        if (BatteryAlertSettings.load(applicationContext).autoStartOnPower && !isPowerConnected()) {
+        if (PowerDisconnectPolicy.shouldStopAfterDisconnect(
+                autoStartEnabled = BatteryAlertSettings.load(applicationContext).autoStartOnPower,
+                startedAutomatically = startedAutomaticallyByPower
+            ) && !isPowerConnected()) {
             startService(Intent(this, BatteryMonitorService::class.java).setAction(ACTION_STOP))
         }
     }
@@ -139,6 +147,17 @@ class BatteryMonitorService : Service() {
             }
             return START_NOT_STICKY
         }
+        when (intent?.action) {
+            ACTION_AUTO_START -> {
+                // Do not convert an already user-started session into an auto-managed one.
+                if (!hasEnteredForeground) startedAutomaticallyByPower = true
+            }
+            ACTION_START -> {
+                // An explicit in-app start must keep monitoring after unplugging.
+                startedAutomaticallyByPower = false
+                mainHandler.removeCallbacks(autoStopAfterDisconnect)
+            }
+        }
         if (intent?.action == ACTION_RESET_EXTREMA) {
             getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())
@@ -184,7 +203,7 @@ class BatteryMonitorService : Service() {
             }
             return START_NOT_STICKY
         }
-        if (intent?.action != ACTION_START && !BatteryAlertSettings.isMonitoringEnabled(this)) {
+        if (intent?.action != ACTION_START && intent?.action != ACTION_AUTO_START && !BatteryAlertSettings.isMonitoringEnabled(this)) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -193,6 +212,7 @@ class BatteryMonitorService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, initial)
+        hasEnteredForeground = true
 
         val sticky = registerBatteryReceiverIfNeeded()
         registerScreenReceiverIfNeeded()
@@ -329,6 +349,7 @@ class BatteryMonitorService : Service() {
 
     companion object {
         const val ACTION_START = "ru.doctorakb.action.START_MONITORING"
+        const val ACTION_AUTO_START = "ru.doctorakb.action.AUTO_START_MONITORING"
         const val ACTION_STOP = "ru.doctorakb.action.STOP_MONITORING"
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"

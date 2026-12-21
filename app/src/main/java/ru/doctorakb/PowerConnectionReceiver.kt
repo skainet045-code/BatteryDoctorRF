@@ -14,7 +14,6 @@ class PowerConnectionReceiver : BroadcastReceiver() {
         if (intent?.action != Intent.ACTION_POWER_CONNECTED) return
         val app = context.applicationContext
         if (!BatteryAlertSettings.load(app).autoStartOnPower) return
-        if (BatteryAlertSettings.isMonitoringEnabled(app)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

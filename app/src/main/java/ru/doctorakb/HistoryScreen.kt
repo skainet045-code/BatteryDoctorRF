@@ -305,7 +305,9 @@ private fun CableTestPanel(
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Сравнение результатов", style = MaterialTheme.typography.titleMedium)
-                        Text(if (deltaPercent >= 0.0) first.name + " показывает на " + BatteryFormatters.number(deltaPercent, 1) + "% больше " + if (usePower) "средней мощности АКБ" else "тока АКБ" else second.name + " показывает на " + BatteryFormatters.number(-deltaPercent, 1) + "% больше " + if (usePower) "средней мощности АКБ" else "тока АКБ", fontWeight = FontWeight.SemiBold)
+                        val winner = if (deltaPercent >= 0.0) first.name else second.name
+                        val metricName = if (usePower) "средней мощности АКБ" else "тока АКБ"
+                        Text(winner + " показывает на " + BatteryFormatters.number(kotlin.math.abs(deltaPercent), 1) + "% больше " + metricName, fontWeight = FontWeight.SemiBold)
                         Text(if (usePower) first.name + ": " + BatteryFormatters.power(firstValue) + " · " + second.name + ": " + BatteryFormatters.power(secondValue) else first.name + ": " + BatteryFormatters.current(firstValue) + " · " + second.name + ": " + BatteryFormatters.current(secondValue))
                     }
                 }

@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -619,7 +620,9 @@ private fun MetricTile(title: String, value: String, valueColor: Color, modifier
     ElevatedCard(modifier) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-            Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, maxLines = 2, overflow = TextOverflow.Clip)
+            AnimatedContent(targetState = value, label = "metric-value") { displayedValue ->
+                Text(displayedValue, style = MaterialTheme.typography.titleMedium, color = valueColor, maxLines = 2, overflow = TextOverflow.Clip)
+            }
         }
     }
 }

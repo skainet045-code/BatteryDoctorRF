@@ -419,6 +419,16 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         onShareDiagnostics = {
                             val report = BatteryDiagnosticReport.build(context, reading, settings, monitoring)
                             BatteryDiagnosticReport.share(context, report)
+                        },
+                        onOpenPrivacyPolicy = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://skainet045-code.github.io/BatteryDoctorRF/privacy-policy.md")))
+                            }
+                        },
+                        onOpenOffer = {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://skainet045-code.github.io/BatteryDoctorRF/offer.md")))
+                            }
                         }
                     )
                     Screen.HISTORY -> HistoryScreen(
@@ -619,7 +629,9 @@ private fun ControlScreen(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     backupMessage: String?,
-    onShareDiagnostics: () -> Unit
+    onShareDiagnostics: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenOffer: () -> Unit
 ) {
     Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
     Text("Диагностический отчёт", style = MaterialTheme.typography.titleLarge)
@@ -741,6 +753,14 @@ private fun ControlScreen(
         "Мониторинг запускается пользователем и показывает постоянное уведомление. Сбор и хранение измерений выполняются локально.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
     )
+    HorizontalDivider()
+    Text("Документы", style = MaterialTheme.typography.titleMedium)
+    TextButton(onClick = onOpenPrivacyPolicy) {
+        Text("Политика конфиденциальности")
+    }
+    TextButton(onClick = onOpenOffer) {
+        Text("Пользовательское соглашение (Оферта)")
+    }
 }
 
 @Composable

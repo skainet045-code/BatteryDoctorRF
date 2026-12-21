@@ -164,11 +164,7 @@ internal fun ChargingAndHealthDetails(
                     color = MaterialTheme.colorScheme.secondary
                 )
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("Ток, мА", color = MaterialTheme.colorScheme.primary)
-                    Text("Температура, °C", color = MaterialTheme.colorScheme.tertiary)
-                }
-                ChargingHistoryChart(graph, Modifier.fillMaxWidth().height(160.dp))
+                PremiumTelemetryCharts(graph, Modifier.fillMaxWidth())
                 Text(
                     "Линии нормированы независимо, чтобы показать динамику каждого показателя. Пропущенные датчики не заменяются нулями.",
                     style = MaterialTheme.typography.bodySmall,

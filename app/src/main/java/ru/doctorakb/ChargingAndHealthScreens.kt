@@ -2,6 +2,24 @@ package ru.doctorakb
 
 import android.os.BatteryManager
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Fill
+import ru.doctorakb.ui.theme.ElectricCyan
+import ru.doctorakb.ui.theme.GlassOutline
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -107,7 +125,7 @@ internal fun ChargingAndHealthDetails(
         }
     }
 
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    ElevatedCard(Modifier.fillMaxWidth().border(1.dp, GlassOutline, RoundedCornerShape(20.dp))) {
         Column(
             Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -184,43 +202,93 @@ internal fun ChargingAndHealthDetails(
 }
 
 @Composable
-private fun ChargingHistoryChart(
-    points: List<ChargingGraphPoint>,
-    modifier: Modifier = Modifier
-) {
-    val currentColor = MaterialTheme.colorScheme.primary
+private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Modifier = Modifier) {
+    val currentColor = ElectricCyan
     val temperatureColor = MaterialTheme.colorScheme.tertiary
-    Canvas(modifier) {
+    val haptic = LocalHapticFeedback.current
+    val pulseTransition = rememberInfiniteTransition(label = "chart-pulse")
+    val pulseRadius by pulseTransition.animateFloat(
+        initialValue = 5f, targetValue = 10f,
+        animationSpec = infiniteRepeatable(tween(900)), label = "latest-point-pulse"
+    )
+    var selectedIndex by remember(points) { mutableIntStateOf(points.lastIndex) }
+    val selected = points.getOrNull(selectedIndex.coerceIn(0, points.lastIndex))
+    val interactive = modifier
+        .pointerInput(points) {
+            detectTapGestures { offset ->
+                selectedIndex = (offset.x / size.width * points.lastIndex).toInt().coerceIn(0, points.lastIndex)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        }
+        .pointerInput(points) {
+            detectDragGestures(
+                onDragStart = { offset ->
+                    selectedIndex = (offset.x / size.width * points.lastIndex).toInt().coerceIn(0, points.lastIndex)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                },
+                onDrag = { change, _ ->
+                    change.consume()
+                    selectedIndex = (change.position.x / size.width * points.lastIndex).toInt().coerceIn(0, points.lastIndex)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            )
+        }
+    Canvas(interactive) {
         if (points.size < 2) return@Canvas
         val firstTime = points.first().recordedAt
         val lastTime = points.last().recordedAt
         val duration = (lastTime - firstTime).coerceAtLeast(1L).toFloat()
+        val cursorX = ((points[selectedIndex.coerceIn(0, points.lastIndex)].recordedAt - firstTime) / duration * size.width).toFloat()
+        drawLine(Color.White.copy(alpha = 0.32f), Offset(cursorX, 0f), Offset(cursorX, size.height), 1.dp.toPx())
 
-        fun drawSeries(values: List<Pair<Long, Double>>, color: androidx.compose.ui.graphics.Color) {
+        fun drawSeries(values: List<Pair<Long, Double>>, color: Color) {
             if (values.size < 2) return
             val minimum = values.minOf { it.second }
             val maximum = values.maxOf { it.second }
             val span = (maximum - minimum).takeIf { it > 0.0001 } ?: 1.0
-            val path = Path()
-            values.forEachIndexed { index, (timestamp, value) ->
-                val x = ((timestamp - firstTime) / duration * size.width).toFloat()
-                val y = size.height - (
-                    ((value - minimum) / span).toFloat() * size.height * 0.72f + size.height * 0.14f
-                )
-                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val coords = values.map { (timestamp, value) ->
+                Offset(((timestamp - firstTime) / duration * size.width).toFloat(),
+                    size.height - (((value - minimum) / span).toFloat() * size.height * 0.72f + size.height * 0.14f))
             }
-            drawPath(path, color, style = Stroke(width = 3.dp.toPx()))
-            values.forEach { (timestamp, value) ->
-                val x = ((timestamp - firstTime) / duration * size.width).toFloat()
-                val y = size.height - (
-                    ((value - minimum) / span).toFloat() * size.height * 0.72f + size.height * 0.14f
-                )
-                drawCircle(color, radius = 3.dp.toPx(), center = Offset(x, y))
+            val line = Path().apply {
+                moveTo(coords.first().x, coords.first().y)
+                for (i in 1 until coords.size) {
+                    val previous = coords[i - 1]
+                    val current = coords[i]
+                    val middleX = (previous.x + current.x) / 2f
+                    quadraticTo(previous.x, previous.y, middleX, (previous.y + current.y) / 2f)
+                }
+                lineTo(coords.last().x, coords.last().y)
+            }
+            val area = Path().apply {
+                addPath(line)
+                lineTo(coords.last().x, size.height)
+                lineTo(coords.first().x, size.height)
+                close()
+            }
+            drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.24f), color.copy(alpha = 0.005f))), style = Fill)
+            drawPath(line, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+            val latest = coords.last()
+            drawCircle(color.copy(alpha = 0.20f), pulseRadius.dp.toPx(), latest)
+            drawCircle(color, 4.dp.toPx(), latest)
+            values.minByOrNull { kotlin.math.abs(it.first - points[selectedIndex].recordedAt) }?.let { point ->
+                val x = ((point.first - firstTime) / duration * size.width).toFloat()
+                val y = size.height - (((point.second - minimum) / span).toFloat() * size.height * 0.72f + size.height * 0.14f)
+                drawCircle(Color.White, 4.dp.toPx(), Offset(x, y))
             }
         }
-
         drawSeries(points.mapNotNull { p -> p.currentMa?.let { p.recordedAt to it } }, currentColor)
         drawSeries(points.mapNotNull { p -> p.temperatureC?.let { p.recordedAt to it } }, temperatureColor)
+    }
+    selected?.let { point ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Точка: " + java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(point.recordedAt)),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            Text("Ток: " + (point.currentMa?.let { BatteryFormatters.current(it) } ?: "—"),
+                style = MaterialTheme.typography.labelMedium, color = currentColor)
+            Text("Температура: " + (point.temperatureC?.let { BatteryFormatters.temperature(it) } ?: "—"),
+                style = MaterialTheme.typography.labelMedium, color = temperatureColor)
+        }
     }
 }
 

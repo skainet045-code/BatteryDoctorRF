@@ -10,6 +10,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import ru.doctorakb.ui.theme.GlassOutline
 import kotlin.math.roundToInt
 
 @Composable
@@ -32,7 +35,15 @@ internal fun HealthScreen(
     val health = BatteryHealthCalculator.healthPercent(effectiveEstimatedCapacity, effectiveDesignCapacity)
     Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
     val qualifiedSessions = estimate?.qualifiedSessions ?: 0
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    PremiumScale(
+        label = "Оценка износа аккумулятора",
+        value = health?.let { (100 - it).toFloat() },
+        valueLabel = health?.let { "${100 - it}%" } ?: "Нет данных",
+        maximum = 100f,
+        warningAt = 20f,
+        dangerAt = 40f
+    )
+    ElevatedCard(Modifier.fillMaxWidth().border(1.dp, GlassOutline, RoundedCornerShape(20.dp))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Состояние и ресурс АКБ", style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold)

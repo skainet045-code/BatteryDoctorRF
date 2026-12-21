@@ -285,7 +285,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             // Dashboard polling is UI work; the user-enabled foreground service samples in background.
             while (true) {
                 reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
-                val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
+                val windowStart = System.currentTimeMillis() - 60L * 60L * 1_000L
                 val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
                 val data = withContext(Dispatchers.IO) {
                     BatteryStore(context).use { store ->
@@ -294,7 +294,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                             capacity = store.estimatedCapacityMah(reading),
                             latestReading = store.latestReading(),
                             sessionReadings = store.currentSessionReadings(),
-                            graphReadings = store.recentReadingsSince(windowStart),
+                            graphReadings = store.recentReadingsSince(windowStart, limit = 2_000),
                             observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
                         )
                     }

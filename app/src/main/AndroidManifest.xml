@@ -50,6 +50,15 @@
         </service>
 
         <receiver
+            android:name=".PowerConnectionReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".BatteryWideWidgetReceiver"
             android:exported="true">
             <intent-filter>

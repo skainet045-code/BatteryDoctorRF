@@ -45,10 +45,10 @@ class BatteryInfoWidget : GlanceAppWidget() {
         provideContent {
             val current = values?.normalizedCurrentMilliAmps
                 ?.takeIf { kotlin.math.abs(it) >= 1.0 }
-                ?.let { String.format(Locale.getDefault(), "%+.0f мА", it) }
+                ?.let { BatteryFormatters.current(it, signed = true) }
                 ?: "Ток: нет данных"
             val power = values?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
-                String.format(Locale.getDefault(), "%+.1f Вт", it)
+                BatteryFormatters.power(it, signed = true)
             } ?: "Мощность: —"
             val status = when {
                 values?.status == android.os.BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"

@@ -97,7 +97,7 @@ class BatteryInfoWidget : GlanceAppWidget() {
                         provider = ImageProvider(R.drawable.ic_widget_refresh),
                         contentDescription = "Обновить показатели",
                         modifier = GlanceModifier.size(18.dp)
-                            .clickable(actionRunCallback<RefreshBatteryInfoAction>())
+                            .clickable(onClick = actionRunCallback<RefreshBatteryInfoAction>())
                     )
                 }
                 Text(

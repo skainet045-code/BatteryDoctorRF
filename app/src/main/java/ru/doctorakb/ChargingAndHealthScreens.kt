@@ -108,7 +108,7 @@ internal fun ChargingAndHealthDetails(
                 Text("Статистика текущего разряда", style = MaterialTheme.typography.titleMedium)
                 DischargeTimeRow("Экран включён", dischargeActivity!!.totals.screenOnMillis)
                 DischargeTimeRow("Фоновая активность", dischargeActivity!!.totals.backgroundAwakeMillis)
-                DischargeTimeRow("Глубокий сон (Deep Sleep)", dischargeActivity!!.totals.deepSleepMillis)
+                DischargeTimeRow("Глубокий сон", dischargeActivity!!.totals.deepSleepMillis)
                 Text(
                     "Время считается по системным монотонным часам. Неизвестные интервалы при перезапуске службы не добавляются.",
                     style = MaterialTheme.typography.bodySmall,

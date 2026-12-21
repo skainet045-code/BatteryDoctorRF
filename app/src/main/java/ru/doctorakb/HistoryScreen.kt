@@ -40,6 +40,10 @@ private fun CableTestPanel(
     var secondsLeft by remember { mutableStateOf(30) }
     var samples by remember { mutableStateOf(emptyList<Double>()) }
     var evaluation by remember { mutableStateOf<CableTestEvaluation?>(null) }
+    var selectedComparisonFirst by remember { mutableStateOf<String?>(null) }
+    var selectedComparisonSecond by remember { mutableStateOf<String?>(null) }
+    var firstComparisonExpanded by remember { mutableStateOf(false) }
+    var secondComparisonExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(running) {
         if (running) {
@@ -286,7 +290,7 @@ private fun CableTestPanel(
 
     if (records.isNotEmpty()) {
         val comparison = CableTestMath.compareChargeKits(records, System.currentTimeMillis())
-        Text("Сравнение повторных замеров", style = MaterialTheme.typography.titleMedium)
+        Text("Автоматическое сравнение", style = MaterialTheme.typography.titleMedium)
         if (comparison == null) {
             Text(
                 "Автоматическое сравнение появится, когда для двух или более комплектов будет сохранено минимум по два результата за последние 2 часа. Для всех замеров нужны данные заряда и температуры АКБ; общий разброс заряда должен быть не более 5 п.п., температуры — не более 3 °C.",
@@ -296,8 +300,52 @@ private fun CableTestPanel(
         } else {
             Text("Сравниваются медианные значения в близких условиях. Это телеметрия батареи, а не прямое измерение USB-входа.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             if (comparison.size >= 2) {
-                val first = comparison[0]
-                val second = comparison[1]
+                val first = comparison.firstOrNull { it.name == selectedComparisonFirst } ?: comparison[0]
+                val second = comparison.firstOrNull {
+                    it.name == selectedComparisonSecond && it.name != first.name
+                } ?: comparison.first { it.name != first.name }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { firstComparisonExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("А: ${first.name}", maxLines = 1) }
+                        DropdownMenu(
+                            expanded = firstComparisonExpanded,
+                            onDismissRequest = { firstComparisonExpanded = false }
+                        ) {
+                            comparison.filter { it.name != second.name }.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.name) },
+                                    onClick = {
+                                        selectedComparisonFirst = item.name
+                                        firstComparisonExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { secondComparisonExpanded = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Б: ${second.name}", maxLines = 1) }
+                        DropdownMenu(
+                            expanded = secondComparisonExpanded,
+                            onDismissRequest = { secondComparisonExpanded = false }
+                        ) {
+                            comparison.filter { it.name != first.name }.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.name) },
+                                    onClick = {
+                                        selectedComparisonSecond = item.name
+                                        secondComparisonExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 val usePower = first.medianPowerWatts != null && second.medianPowerWatts != null && first.medianPowerWatts > 0.0 && second.medianPowerWatts > 0.0
                 val firstValue = if (usePower) first.medianPowerWatts!! else first.medianCurrentMa
                 val secondValue = if (usePower) second.medianPowerWatts!! else second.medianCurrentMa

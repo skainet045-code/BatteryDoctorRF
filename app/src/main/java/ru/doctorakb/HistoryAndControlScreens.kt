@@ -81,7 +81,7 @@ internal fun BatteryOptimizationCard(
             Text("Стабильность работы в фоне", style = MaterialTheme.typography.titleMedium)
             Text(
                 if (ignoringOptimizations) "Ограничения оптимизации батареи для приложения отключены."
-                else "Система может ограничивать фоновую работу и задерживать обновления. Мониторинг всё равно должен запускаться только вручную.",
+                else "Система может ограничивать фоновые задачи. Для более надёжной записи сессий и автостарта при подключении зарядки рекомендуется разрешить работу без оптимизации батареи.",
                 color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.bodySmall
             )

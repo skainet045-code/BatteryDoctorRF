@@ -203,7 +203,7 @@ class BatteryMonitorService : Service() {
             }
             return START_NOT_STICKY
         }
-        if (intent?.action != ACTION_START && intent?.action != ACTION_AUTO_START && !BatteryAlertSettings.isMonitoringEnabled(this)) {
+        if (intent?.action != ACTION_START && intent?.action != ACTION_AUTO_START && intent?.action != ACTION_BOOT_RESTORE && !BatteryAlertSettings.isMonitoringEnabled(this)) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -350,6 +350,7 @@ class BatteryMonitorService : Service() {
     companion object {
         const val ACTION_START = "ru.doctorakb.action.START_MONITORING"
         const val ACTION_AUTO_START = "ru.doctorakb.action.AUTO_START_MONITORING"
+        const val ACTION_BOOT_RESTORE = "ru.doctorakb.action.BOOT_RESTORE_MONITORING"
         const val ACTION_STOP = "ru.doctorakb.action.STOP_MONITORING"
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"

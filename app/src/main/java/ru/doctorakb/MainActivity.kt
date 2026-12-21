@@ -355,6 +355,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         BatteryDiagnostics.effectiveCapacityMah(estimatedCapacity?.capacityMah, settings.dualCellEnabled),
                         sessionReadings = sessionReadings,
                         graphReadings = graphReadings,
+                        highTemperatureLimitC = settings.highTemperatureC,
                         onEnterPip = onEnterPip,
                         onEnterNightClock = onEnterNightClock
                     )
@@ -477,17 +478,12 @@ private fun ChargeScreen(
     estimatedCapacityMah: Double?,
     sessionReadings: List<BatteryReading>,
     graphReadings: List<BatteryReading>,
+    highTemperatureLimitC: Int = 45,
     onEnterPip: () -> Unit,
     onEnterNightClock: () -> Unit
 ) {
     val percent = reading?.percent
     Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP", maxLines = 1) }
-            Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)", maxLines = 1) }
-        }
-    }
     Text(
         text = if (percent == null) "Нет данных" else "$percent%",
         style = MaterialTheme.typography.displayLarge,
@@ -497,14 +493,20 @@ private fun ChargeScreen(
     if (percent != null) {
         LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP", maxLines = 1) }
+            Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)", maxLines = 1) }
+        }
+    }
 
     val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
     val power = reading?.signedPowerWatts?.takeIf { it.isFinite() }
     val temperature = reading?.temperatureC?.toDouble()?.takeIf { it.isFinite() }
     val temperatureColor = when {
         temperature == null -> MaterialTheme.colorScheme.onSurface
-        temperature >= 45.0 -> MaterialTheme.colorScheme.error
-        temperature >= 40.0 -> MaterialTheme.colorScheme.tertiary
+        temperature >= highTemperatureLimitC -> MaterialTheme.colorScheme.error
+        temperature >= highTemperatureLimitC - 5 -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.onSurface
     }
 
@@ -517,7 +519,7 @@ private fun ChargeScreen(
                 Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetricTile("Напряжение", BatteryFormatters.voltageVolts(reading?.voltageMilliVolts), MaterialTheme.colorScheme.onSurface,
+            MetricTile("Напряжение", BatteryFormatters.voltage(reading?.voltageMilliVolts), MaterialTheme.colorScheme.onSurface,
                 Modifier.weight(1f))
             MetricTile("Температура АКБ", BatteryFormatters.temperature(temperature), temperatureColor,
                 Modifier.weight(1f))
@@ -556,6 +558,7 @@ private fun ChargeScreen(
             color = MaterialTheme.colorScheme.secondary
         )
     }
+    BatteryMetricHelpSection()
     ChargingAndHealthDetails(
         reading = reading,
         sessionReadings = sessionReadings,
@@ -581,7 +584,7 @@ private fun MetricTile(title: String, value: String, valueColor: Color, modifier
     ElevatedCard(modifier) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-            Text(value, style = MaterialTheme.typography.titleLarge, color = valueColor, maxLines = 1, overflow = TextOverflow.Clip)
+            Text(value, style = MaterialTheme.typography.titleMedium, color = valueColor, maxLines = 2, overflow = TextOverflow.Clip)
         }
     }
 }

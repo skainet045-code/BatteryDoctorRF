@@ -114,7 +114,7 @@ class BatteryStore(context: Context) :
                         putNullableFloat("max_temperature_c", reading.temperatureC)
                         putNullableLong("peak_power_mw", reading.chargingPowerMilliWatts)
                     })
-                } else if (active != null) {
+                } else if (ChargeSessionPolicy.shouldCloseSession(active != null, reading.plugged, reading.status)) {
                     val values = ContentValues().apply {
                         reading.percent?.let { put("last_percent", it) }
                         reading.chargeCounterMicroAh?.let { put("last_counter_uah", it) }

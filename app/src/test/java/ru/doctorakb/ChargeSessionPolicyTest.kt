@@ -21,37 +21,37 @@ class ChargeSessionPolicyTest {
         assertFalse(ChargeSessionPolicy.isActive(false, BatteryManager.BATTERY_STATUS_FULL))
     }
     @Test
-    fun missingPercentDoesNotChangeWhetherAnActiveSessionStaysOpen() {
-        assertTrue(
-            ChargeSessionPolicy.shouldKeepOpen(
+    fun missingPercentDoesNotCloseAnActiveSessionWhileChargingOrFull() {
+        assertFalse(
+            ChargeSessionPolicy.shouldCloseSession(
                 true,
                 true,
                 BatteryManager.BATTERY_STATUS_CHARGING
             )
         )
-        assertTrue(
-            ChargeSessionPolicy.shouldKeepOpen(
+        assertFalse(
+            ChargeSessionPolicy.shouldCloseSession(
                 true,
                 true,
                 BatteryManager.BATTERY_STATUS_FULL
             )
         )
-        assertFalse(
-            ChargeSessionPolicy.shouldKeepOpen(
+        assertTrue(
+            ChargeSessionPolicy.shouldCloseSession(
                 true,
                 false,
                 BatteryManager.BATTERY_STATUS_CHARGING
             )
         )
-        assertFalse(
-            ChargeSessionPolicy.shouldKeepOpen(
+        assertTrue(
+            ChargeSessionPolicy.shouldCloseSession(
                 true,
                 true,
                 BatteryManager.BATTERY_STATUS_NOT_CHARGING
             )
         )
         assertFalse(
-            ChargeSessionPolicy.shouldKeepOpen(
+            ChargeSessionPolicy.shouldCloseSession(
                 false,
                 true,
                 BatteryManager.BATTERY_STATUS_CHARGING

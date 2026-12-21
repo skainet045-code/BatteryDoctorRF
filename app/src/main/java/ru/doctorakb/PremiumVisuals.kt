@@ -2,6 +2,7 @@ package ru.doctorakb
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,12 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.doctorakb.ui.theme.ElectricCyan
 import ru.doctorakb.ui.theme.EmeraldGreen
 import ru.doctorakb.ui.theme.WarningAmber
+import ru.doctorakb.ui.theme.ThermalCoral
 import kotlin.math.roundToInt
 
 @Composable

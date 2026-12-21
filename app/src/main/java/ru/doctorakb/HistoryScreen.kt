@@ -433,7 +433,7 @@ internal fun HistoryScreen(
                         } else {
                             Text("Итог циклов и износа будет рассчитан после отключения питания.")
                         }
-                        session.maxTemperatureC?.let { Text("Максимальная температура: " + BatteryFormatters.temperature(it)) }
+                        session.maxTemperatureC?.let { Text("Максимальная температура: " + BatteryFormatters.temperature(it.toDouble())) }
                         session.peakPowerMilliWatts?.let { Text("Пиковая мощность батареи: " + BatteryFormatters.powerMilliwatts(it)) }
                         session.estimatedCapacityMah?.let { Text("Расчётная ёмкость по сессии: ${it.toInt()} мА·ч") }
                     }

@@ -31,6 +31,7 @@ class ChargeSessionRatingCalculatorTest {
         assertNull(ChargeSessionRatingCalculator.assess(null, 80))
         assertNull(ChargeSessionRatingCalculator.assess(35.0, null))
         assertNull(ChargeSessionRatingCalculator.assess(Double.NaN, 80))
+        assertNull(ChargeSessionRatingCalculator.assess(101.0, 80))
         assertNull(ChargeSessionRatingCalculator.assess(35.0, 101))
     }
 }

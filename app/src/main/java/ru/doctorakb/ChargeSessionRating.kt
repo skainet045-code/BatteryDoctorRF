@@ -12,7 +12,7 @@ data class ChargeSessionRating(
 object ChargeSessionRatingCalculator {
     fun assess(maxTemperatureC: Double?, endPercent: Int?): ChargeSessionRating? {
         if (maxTemperatureC == null || !maxTemperatureC.isFinite() ||
-            endPercent == null || endPercent !in 0..100
+            maxTemperatureC !in -30.0..100.0 || endPercent == null || endPercent !in 0..100
         ) return null
 
         val temperaturePenalty = when {

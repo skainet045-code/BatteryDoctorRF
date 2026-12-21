@@ -120,10 +120,11 @@ object BatteryPassportExporter {
             canvas.drawLine(96f, y + 82f, 1_104f, y + 82f, separator)
         }
 
-        val temperature = data.peakTemperatureC?.takeIf { it.isFinite() && it >= 0.0 }
+        val temperature = data.peakTemperatureC?.takeIf { it.isFinite() && it in -30.0..100.0 }
         val temperatureText = when {
             temperature == null -> "Нет достоверных данных"
             temperature > 40.0 -> "Повышенная: ${BatteryFormatters.number(temperature, 1)} °C"
+            temperature < 0.0 -> "Низкая: ${BatteryFormatters.number(temperature, 1)} °C"
             else -> "В пределах нормы: ${BatteryFormatters.number(temperature, 1)} °C"
         }
         drawText("Температурный режим", 96f, 1_040f, 27f, muted)

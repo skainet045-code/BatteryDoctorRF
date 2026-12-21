@@ -104,8 +104,6 @@ object BatteryNotifications {
         }
         val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
             ?.let { BatteryFormatters.current(it, signed = true) } ?: "нет данных"
-        val voltage = reading?.voltageMilliVolts?.takeIf { it > 0 }
-            ?.let { BatteryFormatters.voltageVolts(it) } ?: "нет данных"
         val temperature = reading?.temperatureC?.takeIf { it.isFinite() }
             ?.let { BatteryFormatters.temperature(it.toDouble()) } ?: "нет данных"
         val estimateText = when {
@@ -114,7 +112,8 @@ object BatteryNotifications {
             reading?.charging == true -> "До 100%: нет данных"
             else -> "Осталось: нет данных"
         }
-        val body = "Ток: $current | Напр.: $voltage | Темп.: $temperature | $estimateText"
+        val power = watts ?: "нет данных"
+        val body = "Ток: $current | Мощность: $power | Темп.: $temperature | $estimateText"
         return Notification.Builder(context, MONITOR_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)

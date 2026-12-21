@@ -438,10 +438,13 @@ private fun ChargeScreen(
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold
     )
-    LinearProgressIndicator(
-        progress = { (percent ?: 0) / 100f },
-        modifier = Modifier.fillMaxWidth()
-    )
+    // Do not render a fabricated 0% when the system has no battery percentage.
+    if (percent != null) {
+        LinearProgressIndicator(
+            progress = { percent / 100f },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
     val status = when {
         reading == null -> "Нет данных от системы"
         reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"

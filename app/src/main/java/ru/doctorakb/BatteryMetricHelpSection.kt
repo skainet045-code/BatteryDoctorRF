@@ -3,9 +3,11 @@ package ru.doctorakb
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BatteryMetricHelpSection() {
     val explanations = listOf(
@@ -29,10 +32,19 @@ internal fun BatteryMetricHelpSection() {
     )
     var selected by remember { mutableStateOf<Pair<String, String>?>(null) }
     ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Пояснения показателей", style = MaterialTheme.typography.titleMedium)
-            explanations.forEach { (title, body) ->
-                Button(onClick = { selected = title to body }, modifier = Modifier.fillMaxWidth()) { Text(title) }
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Пояснения показателей", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                explanations.forEach { (title, body) ->
+                    val shortTitle = when (title) {
+                        "Ток батареи" -> "Ток"
+                        "Напряжение батареи" -> "Напряжение"
+                        "Температура АКБ" -> "Температура"
+                        "Мощность на стороне АКБ" -> "Мощность"
+                        else -> "Здоровье"
+                    }
+                    AssistChip(onClick = { selected = title to body }, label = { Text("? $shortTitle", maxLines = 1) })
+                }
             }
         }
     }

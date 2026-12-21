@@ -387,7 +387,35 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                         observedDischargeCycles = observedDischargeCycles,
                         hardwareCycleCount = reading?.hardwareCycleCount,
                         hardwareFullCapacityMah = reading?.hardwareFullCapacityMah,
-                        hardwareDesignCapacityMah = reading?.hardwareDesignCapacityMah
+                        hardwareDesignCapacityMah = reading?.hardwareDesignCapacityMah,
+                        onSharePassport = {
+                            val passportCapacity = BatteryDiagnostics.effectiveCapacityMah(
+                                estimatedCapacity?.capacityMah,
+                                settings.dualCellEnabled
+                            )
+                            val passportDesign = BatteryDiagnostics.effectiveCapacityMah(
+                                designCapacityText.toIntOrNull()?.toDouble(),
+                                settings.dualCellEnabled
+                            )?.toInt()
+                            val recordedCycles = sessions.takeIf { it.isNotEmpty() }?.sumOf { it.usedCycles }
+                            val peakTemperature = sessions.mapNotNull { it.maxTemperatureC?.toDouble() }
+                                .maxOrNull() ?: reading?.temperatureC?.toDouble()
+                            BatteryPassportExporter.share(
+                                context,
+                                BatteryPassportData(
+                                    deviceModel = Build.MODEL,
+                                    checkedAtMillis = System.currentTimeMillis(),
+                                    designCapacityMah = passportDesign,
+                                    estimatedCapacityMah = passportCapacity,
+                                    healthPercent = BatteryHealthCalculator.healthPercent(
+                                        passportCapacity,
+                                        passportDesign
+                                    ),
+                                    recordedCycles = recordedCycles,
+                                    peakTemperatureC = peakTemperature
+                                )
+                            )
+                        }
                     )
                     Screen.CONTROL -> ControlScreen(
                         monitoring = monitoring,

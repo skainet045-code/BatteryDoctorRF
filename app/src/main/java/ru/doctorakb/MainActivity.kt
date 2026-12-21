@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,6 +43,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -435,22 +438,47 @@ private fun ChargeScreen(
     val percent = reading?.percent
     Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP") }
-        Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP", maxLines = 1) }
+            Button(onClick = onEnterNightClock) { Text("Ночные часы (OLED)", maxLines = 1) }
+        }
     }
     Text(
-        text = if (percent == null) "Нет данных" else percent.toString() + "%",
+        text = if (percent == null) "Нет данных" else "$percent%",
         style = MaterialTheme.typography.displayLarge,
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.Bold
     )
-    // Do not render a fabricated 0% when the system has no battery percentage.
     if (percent != null) {
-        LinearProgressIndicator(
-            progress = { percent / 100f },
-            modifier = Modifier.fillMaxWidth()
-        )
+        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
     }
+
+    val current = reading?.normalizedCurrentMilliAmps?.takeIf { it.isFinite() && kotlin.math.abs(it) >= 1.0 }
+    val power = reading?.signedPowerWatts?.takeIf { it.isFinite() }
+    val temperature = reading?.temperatureC?.toDouble()?.takeIf { it.isFinite() }
+    val temperatureColor = when {
+        temperature == null -> MaterialTheme.colorScheme.onSurface
+        temperature >= 45.0 -> MaterialTheme.colorScheme.error
+        temperature >= 40.0 -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Ток батареи", BatteryFormatters.current(current, signed = true),
+                if (current != null && current > 0) Color(0xFF63C98A) else if (current != null) Color(0xFFFFB36B) else MaterialTheme.colorScheme.onSurface,
+                Modifier.weight(1f))
+            MetricTile("Мощность", BatteryFormatters.power(power, signed = true), MaterialTheme.colorScheme.primary,
+                Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile("Напряжение", BatteryFormatters.voltageVolts(reading?.voltageMilliVolts), MaterialTheme.colorScheme.onSurface,
+                Modifier.weight(1f))
+            MetricTile("Температура АКБ", BatteryFormatters.temperature(temperature), temperatureColor,
+                Modifier.weight(1f))
+        }
+    }
+
     val status = when {
         reading == null -> "Нет данных от системы"
         reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"
@@ -458,23 +486,25 @@ private fun ChargeScreen(
         reading.plugged -> "Подключено питание"
         else -> "Разряжается"
     }
-    InfoCard("Состояние", status)
-    InfoCard("Источник питания", reading?.chargerTypeLabel ?: "Нет данных")
-    InfoCard("Состояние батареи", reading?.batteryHealthLabel ?: "Нет данных")
-    reading?.technology?.let { InfoCard("Химия / технология", it) }
-    InfoCard("Температура АКБ", reading?.temperatureC?.toString()?.plus(" °C") ?: "Нет данных")
-    InfoCard("Напряжение батареи", reading?.voltageMilliVolts?.toString()?.plus(" мВ") ?: "Нет данных")
-    val currentMa = reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }
-    InfoCard("Ток батареи", currentMa?.let { String.format(Locale.getDefault(), "%+.0f мА", it) } ?: "Нет достоверного тока")
-    InfoCard(
-        "Мощность на стороне АКБ",
-        reading?.signedPowerWatts?.let { String.format(Locale.getDefault(), "%+.2f Вт", it) }
-            ?: "Нет достоверного показания"
-    )
-    BatteryMetricHelpSection()
-    if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
-        currentMa == null
-    ) {
+    val chargerKind = reading?.let { BatteryHealthAndHistoryLogic.chargerKind(it).label } ?: "Нет данных"
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Сводка состояния", style = MaterialTheme.typography.titleMedium)
+            SummaryRow("Состояние", status)
+            HorizontalDivider()
+            SummaryRow("Источник питания", reading?.chargerTypeLabel ?: "Нет данных")
+            HorizontalDivider()
+            SummaryRow("Тип подключения", chargerKind)
+            HorizontalDivider()
+            SummaryRow("Состояние батареи", reading?.batteryHealthLabel ?: "Нет данных")
+            reading?.technology?.takeIf { it.isNotBlank() }?.let {
+                HorizontalDivider()
+                SummaryRow("Химия", it)
+            }
+        }
+    }
+
+    if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING && current == null) {
         Text(
             "Контроллер АКБ не передаёт ток в режиме разряда — подключите зарядное устройство.",
             style = MaterialTheme.typography.bodySmall,
@@ -495,11 +525,30 @@ private fun ChargeScreen(
         )
     }
     Text(
-        "Ток и мощность вычисляются по телеметрии самой батареи, если устройство её предоставляет. " +
-            "Это не измерение мощности USB-входа зарядного устройства.",
+        "Ток и мощность вычисляются по телеметрии самой батареи, если устройство её предоставляет. Это не измерение мощности USB-входа зарядного устройства.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
+}
+
+@Composable
+private fun MetricTile(title: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    ElevatedCard(modifier) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+            Text(value, style = MaterialTheme.typography.titleLarge, color = valueColor, maxLines = 1, overflow = TextOverflow.Clip)
+        }
+    }
+}
+
+@Composable
+private fun SummaryRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End,
+            modifier = Modifier.weight(1.2f))
+    }
 }
 
 @Composable
@@ -559,11 +608,22 @@ private fun ControlScreen(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.secondary
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.AUTO)) }, enabled = settings.currentUnit != CurrentUnit.AUTO) { Text("Авто") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MILLIAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MILLIAMPS) { Text("мА") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.MICROAMPS)) }, enabled = settings.currentUnit != CurrentUnit.MICROAMPS) { Text("мкА") }
-        Button(onClick = { onSettingsChange(settings.copy(currentUnit = CurrentUnit.DIVIDE_BY_TEN)) }, enabled = settings.currentUnit != CurrentUnit.DIVIDE_BY_TEN) { Text("÷10") }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(
+            CurrentUnit.AUTO to "Авто",
+            CurrentUnit.MILLIAMPS to "мА",
+            CurrentUnit.MICROAMPS to "мкА",
+            CurrentUnit.DIVIDE_BY_TEN to "÷10"
+        ).forEach { (unit, label) ->
+            Button(
+                onClick = { onSettingsChange(settings.copy(currentUnit = unit)) },
+                enabled = settings.currentUnit != unit,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            }
+        }
     }
     ManufacturerProfileSelector(
         selectedProfile = settings.manufacturerProfile,
@@ -649,7 +709,7 @@ internal fun readCurrentBattery(context: Context): BatteryReading? {
     )
 }
 
-internal fun formatCycles(value: Double): String = String.format(Locale.US, "%.2f", value)
+internal fun formatCycles(value: Double): String = BatteryFormatters.number(value, 2)
 
 private fun formatDuration(minutes: Long): String {
     val hours = minutes / 60

@@ -76,7 +76,7 @@ class BatteryWideWidgetReceiver : AppWidgetProvider() {
                                 setTextViewText(
                                     R.id.widget_wide_charge,
                                     reading?.signedPowerWatts?.takeIf { it.isFinite() }?.let {
-                                        String.format(Locale.getDefault(), "%+.1f Вт", it)
+                                        BatteryFormatters.power(it, signed = true)
                                     } ?: "—"
                                 )
                             } else {
@@ -86,19 +86,19 @@ class BatteryWideWidgetReceiver : AppWidgetProvider() {
                             setTextViewText(
                                 R.id.widget_wide_current,
                                 reading?.normalizedCurrentMilliAmps?.takeIf { kotlin.math.abs(it) >= 1.0 }?.let {
-                                    String.format(Locale.getDefault(), "%+.0f мА", it)
+                                    BatteryFormatters.current(it, signed = true)
                                 } ?: "—"
                             )
                             setTextViewText(
                                 R.id.widget_wide_voltage,
                                 reading?.voltageMilliVolts?.takeIf { it > 0 }?.let {
-                                    String.format(Locale.getDefault(), "%.2f В", it / 1_000.0)
+                                    BatteryFormatters.voltageVolts(it)
                                 } ?: "—"
                             )
                             setTextViewText(
                                 R.id.widget_wide_temperature,
                                 reading?.temperatureC?.let {
-                                    String.format(Locale.getDefault(), "%.1f °C", it)
+                                    BatteryFormatters.temperature(it.toDouble())
                                 } ?: "—"
                             )
                             val open = PendingIntent.getActivity(

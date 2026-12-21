@@ -171,8 +171,8 @@ class BatteryStore(context: Context) :
     }
 
     /** Returns only saved sensor samples from the requested time window, oldest first. */
-    fun recentReadingsSince(timestamp: Long, limit: Int = 900): List<BatteryReading> {
-        val safeLimit = limit.coerceIn(1, 1_800)
+    fun recentReadingsSince(timestamp: Long, limit: Int = 2_000): List<BatteryReading> {
+        val safeLimit = limit.coerceIn(1, 20_000)
         return readableDatabase.rawQuery(
             """
             SELECT recorded_at, percent, temperature_c, voltage_mv, current_ua,
@@ -191,7 +191,7 @@ class BatteryStore(context: Context) :
     }
 
     /** Returns samples belonging to the currently open charge session; no synthetic points. */
-    fun currentSessionReadings(limit: Int = 1_800): List<BatteryReading> {
+    fun currentSessionReadings(limit: Int = 20_000): List<BatteryReading> {
         val start = readableDatabase.rawQuery(
             "SELECT started_at FROM charge_sessions WHERE ended_at IS NULL ORDER BY started_at DESC LIMIT 1",
             null

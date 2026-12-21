@@ -72,6 +72,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import ru.doctorakb.ui.theme.DoctorTheme
+import ru.doctorakb.ui.theme.ElectricCyan
+import ru.doctorakb.ui.theme.EmeraldGreen
+import ru.doctorakb.ui.theme.WarningAmber
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -156,6 +162,7 @@ private enum class Screen(val title: String) {
 @Composable
 private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () -> Unit, onEnterNightClock: () -> Unit, onExitNightClock: () -> Unit) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var selected by remember { mutableStateOf(Screen.CHARGE) }
     var onboardingStep by remember { mutableStateOf(if (context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).getBoolean("onboarding_completed", false)) -1 else 0) }
     var reading by remember { mutableStateOf<BatteryReading?>(null) }
@@ -316,7 +323,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
+    DoctorTheme {
         Scaffold(
             topBar = { if (!pipMode && !nightClockMode) TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
             bottomBar = {
@@ -324,7 +331,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                     Screen.entries.forEach { screen ->
                         NavigationBarItem(
                             selected = selected == screen,
-                            onClick = { selected = screen },
+                            onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); selected = screen },
                             icon = {
                                 Icon(
                                     imageVector = when (screen) {
@@ -488,16 +495,11 @@ private fun ChargeScreen(
     onEnterNightClock: () -> Unit
 ) {
     val percent = reading?.percent
-    Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
-    Text(
-        text = if (percent == null) "Нет данных" else "$percent%",
-        style = MaterialTheme.typography.displayLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold
+    EnergyRing(
+        percent = percent,
+        charging = reading?.charging == true,
+        powerWatts = reading?.signedPowerWatts?.takeIf { it.isFinite() }
     )
-    if (percent != null) {
-        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
-    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onEnterPip) { Text("Открыть мини-окно PiP", maxLines = 1) }

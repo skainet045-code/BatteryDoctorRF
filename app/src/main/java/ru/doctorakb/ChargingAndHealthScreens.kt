@@ -243,8 +243,8 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, range: Chargi
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(58.dp).height(184.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("$currentTopLabel\n${currentTopValue?.let(::chartInteger) ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
-                Text("$currentBottomLabel\n${currentBottomValue?.let(::chartInteger) ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("$currentTopLabel\n${currentTopValue?.let { if (dischargeOnly) chartInteger(it) else signedChartValue(it) } ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
+                Text("$currentBottomLabel\n${currentBottomValue?.let { if (dischargeOnly) chartInteger(it) else signedChartValue(it) } ?: "—"} мА", fontSize = 10.sp, lineHeight = 12.sp)
             }
             Box(Modifier.weight(1f)) {
                 Canvas(Modifier.fillMaxWidth().height(184.dp).pointerInput(points) {

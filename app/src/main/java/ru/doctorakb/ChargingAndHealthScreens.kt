@@ -196,8 +196,8 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, modifier: Mod
     val temperatureValues = points.mapNotNull { it.temperatureC?.takeIf(Double::isFinite) }
     val currentRange = chartAxisRange(currentValues, 100.0)
     val temperatureRange = chartAxisRange(temperatureValues, 4.0)
-    val latestCurrent = points.lastNotNullOfOrNull { it.currentMa?.takeIf(Double::isFinite) }
-    val latestTemperature = points.lastNotNullOfOrNull { it.temperatureC?.takeIf(Double::isFinite) }
+    val latestCurrent = currentValues.lastOrNull()
+    val latestTemperature = temperatureValues.lastOrNull()
     val windowStart = points.last().recordedAt - 900_000L
     val windowDuration = 900_000f
     var selectedTimestamp by remember(points) { mutableStateOf<Long?>(null) }

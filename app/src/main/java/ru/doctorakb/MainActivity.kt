@@ -627,7 +627,6 @@ private fun MetricTile(title: String, value: String, valueColor: Color, modifier
     }
 }
 
-@Composable
 private const val DASHBOARD_TELEMETRY_INTERVAL_MS = 2_000L
 private const val DASHBOARD_SNAPSHOT_INTERVAL_MS = 10_000L
 

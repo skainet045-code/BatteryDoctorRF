@@ -425,6 +425,49 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                 }
             }
         }
+        if (onboardingStep >= 0 && !pipMode && !nightClockMode) {
+            AlertDialog(
+                onDismissRequest = {
+                    context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).edit().putBoolean("onboarding_completed", true).apply()
+                    onboardingStep = -1
+                },
+                title = { Text(when (onboardingStep) { 0 -> "Точный контроль зарядки и износа"; 1 -> "Разрешение для работы в фоне"; else -> "Укажите проектную ёмкость" }) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        when (onboardingStep) {
+                            0 -> Text("Приложение рассчитывает ток и мощность по телеметрии самой батареи, оценивает сессии и предупреждает о перегреве. Показатели зависят от доступности датчиков устройства.")
+                            1 -> {
+                                Text("Чтобы система реже ограничивала запись сессий, разрешите приложению работу без оптимизации батареи. На некоторых устройствах дополнительно нужны настройки автозапуска производителя.")
+                                TextButton(onClick = {
+                                    val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:" + context.packageName))
+                                    runCatching { context.startActivity(request) }.onFailure { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                                }) { Text("Открыть настройки батареи") }
+                            }
+                            else -> {
+                                Text("Введите ёмкость из характеристик телефона или оставьте автоматически определённое значение. Это улучшает оценку здоровья АКБ.")
+                                OutlinedTextField(value = designCapacityText, onValueChange = { designCapacityText = it.filter(Char::isDigit).take(5) }, label = { Text("Проектная ёмкость, мА·ч") }, singleLine = true)
+                            }
+                        }
+                        Text("Шаг " + (onboardingStep + 1) + " из 3", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (onboardingStep == 2) designCapacityText.toIntOrNull()?.takeIf { it in 500..20_000 }?.let { BatteryAlertSettings.setDesignCapacityMah(context, it) }
+                        if (onboardingStep < 2) onboardingStep += 1 else {
+                            context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).edit().putBoolean("onboarding_completed", true).apply()
+                            onboardingStep = -1
+                        }
+                    }) { Text(if (onboardingStep == 2) "Готово" else "Далее") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).edit().putBoolean("onboarding_completed", true).apply()
+                        onboardingStep = -1
+                    }) { Text("Пропустить") }
+                }
+            )
+        }
     }
 }
 

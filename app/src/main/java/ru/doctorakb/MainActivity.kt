@@ -693,9 +693,11 @@ private fun ControlScreen(
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))
     }
-    AlertSwitch("Усиленный звук при перегреве", settings.alarmScreenEnabled) {
-        onSettingsChange(settings.copy(alarmScreenEnabled = it))
-    }
+    Text(
+        "Все оповещения приходят без мелодии и озвучиваются голосом приложения.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.secondary
+    )
     Text(
         "Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
         style = MaterialTheme.typography.bodySmall,

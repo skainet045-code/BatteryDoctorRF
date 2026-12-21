@@ -40,6 +40,8 @@ class BatteryMonitorService : Service() {
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var speechReady = false
     @Volatile private var speechClosed = false
+    private val pendingSpeechLock = Any()
+    private val pendingVoiceAlerts = ArrayDeque<String>()
     @Volatile private var screenOff = false
     private var receiverRegistered = false
     private var screenReceiverRegistered = false
@@ -128,6 +130,8 @@ class BatteryMonitorService : Service() {
                     languageStatus != TextToSpeech.LANG_NOT_SUPPORTED
                 if (!speechReady) {
                     Log.w(TAG, "Russian TTS voice is unavailable: status=$languageStatus")
+                } else {
+                    flushPendingVoiceAlerts()
                 }
             }.onFailure {
                 speechReady = false
@@ -296,24 +300,51 @@ class BatteryMonitorService : Service() {
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                // A single unavailable/invalid sample must not terminate monitoring.
+            } catch (error: Exception) {
+                // Keep sampling after a bad sample, but preserve diagnostics instead of
+                // silently hiding failures that can also suppress alert delivery.
+                Log.e(TAG, "Battery sample or alert evaluation failed", error)
             }
         }
     }
+
     private fun speakAlert(message: String) {
-        if (!speechReady || speechClosed) {
-            Log.w(TAG, "Voice alert skipped: TTS is not ready")
+        if (speechClosed) return
+        if (!speechReady) {
+            synchronized(pendingSpeechLock) {
+                if (!speechClosed && pendingVoiceAlerts.size < MAX_PENDING_VOICE_ALERTS) {
+                    pendingVoiceAlerts.addLast(message)
+                    Log.i(TAG, "Voice alert queued until TTS initialization completes")
+                } else {
+                    Log.w(TAG, "Voice alert could not be queued: TTS unavailable or queue full")
+                }
+            }
             return
         }
+        speakReadyAlert(message)
+    }
+
+    private fun flushPendingVoiceAlerts() {
+        val queued = synchronized(pendingSpeechLock) {
+            buildList {
+                while (pendingVoiceAlerts.isNotEmpty()) add(pendingVoiceAlerts.removeFirst())
+            }
+        }
+        queued.forEach(::speakReadyAlert)
+    }
+
+    private fun speakReadyAlert(message: String) {
+        if (!speechReady || speechClosed) return
         val result = textToSpeech?.speak(
             message,
-            TextToSpeech.QUEUE_FLUSH,
+            TextToSpeech.QUEUE_ADD,
             null,
             "doctor-akb-${System.currentTimeMillis()}"
         ) ?: TextToSpeech.ERROR
         if (result == TextToSpeech.ERROR) {
             Log.e(TAG, "Text-to-speech rejected a voice alert")
+        } else {
+            Log.i(TAG, "Voice alert accepted by TTS")
         }
     }
 
@@ -352,9 +383,11 @@ class BatteryMonitorService : Service() {
         const val ACTION_AUTO_START = "ru.doctorakb.action.AUTO_START_MONITORING"
         const val ACTION_STOP = "ru.doctorakb.action.STOP_MONITORING"
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
+        const val ACTION_RESTORE_NOTIFICATION = "ru.doctorakb.action.RESTORE_MONITOR_NOTIFICATION"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
         private const val AUTO_STOP_DELAY_MS = 60_000L
+        private const val MAX_PENDING_VOICE_ALERTS = 10
         private const val TAG = "BatteryMonitorService"
     }
 }

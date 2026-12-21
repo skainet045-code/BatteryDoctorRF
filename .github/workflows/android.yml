@@ -102,6 +102,7 @@ jobs:
             exit 1
           fi
           cp "$RELEASE_APK" artifacts/app-release.apk
+          git archive --format=zip HEAD -o artifacts/DoctorAKB-source-v2.zip
           if [[ "$RELEASE_APK" == *unsigned* ]]; then
             printf 'unsigned\n' > artifacts/release-signing-status.txt
           else
@@ -118,5 +119,13 @@ jobs:
             artifacts/release-signing-status.txt
             app/build/reports/tests/testDebugUnitTest/**
             app/build/reports/lint-results-debug.html
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload full source project
+        uses: actions/upload-artifact@v6
+        with:
+          name: DoctorAKB-source-v2
+          path: artifacts/DoctorAKB-source-v2.zip
           if-no-files-found: error
           retention-days: 30

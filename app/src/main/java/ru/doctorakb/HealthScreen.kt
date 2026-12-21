@@ -25,7 +25,8 @@ internal fun HealthScreen(
     observedDischargeCycles: Double = 0.0,
     hardwareCycleCount: Int? = null,
     hardwareFullCapacityMah: Int? = null,
-    hardwareDesignCapacityMah: Int? = null
+    hardwareDesignCapacityMah: Int? = null,
+    onSharePassport: () -> Unit
 ) {
     val effectiveEstimatedCapacity = BatteryDiagnostics.effectiveCapacityMah(estimate?.capacityMah, dualCellEnabled)
     val effectiveDesignCapacity = BatteryDiagnostics.effectiveCapacityMah(designCapacityText.toIntOrNull()?.toDouble(), dualCellEnabled)?.toInt()
@@ -84,6 +85,9 @@ internal fun HealthScreen(
         singleLine = true
     )
     Button(onClick = onSaveDesignCapacity) { Text("Сохранить ёмкость") }
+    Button(onClick = onSharePassport, modifier = Modifier.fillMaxWidth()) {
+        Text("Поделиться паспортом АКБ")
+    }
     InfoCard("Наблюдаемый расход циклов (нижняя оценка)", formatCycles(observedDischargeCycles))
     Text(
         "Учитываются последние 100 000 сохранённых точек и только реальные последовательные замеры разряда с небольшими интервалами. Пропущенные периоды не восстанавливаются, поэтому это нижняя оценка, а не полный счётчик циклов.",

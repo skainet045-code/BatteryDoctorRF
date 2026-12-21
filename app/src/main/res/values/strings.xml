@@ -2,4 +2,5 @@
     <string name="app_name">Доктор АКБ и Зарядки</string>
     <string name="battery_widget_description">Заряд, статус и температура аккумулятора</string>
     <string name="battery_wide_widget_description">Монитор АКБ: заряд, ток, напряжение и температура</string>
+    <string name="battery_passport_share_title">Поделиться паспортом АКБ</string>
 </resources>

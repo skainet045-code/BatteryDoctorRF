@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -35,6 +36,10 @@ internal fun ChargingAndHealthDetails(
     estimatedCapacityMah: Double?
 ) {
     val context = LocalContext.current
+    var dischargeActivity by remember { mutableStateOf(DischargeActivityTracker(context).snapshot()) }
+    LaunchedEffect(reading?.recordedAt) {
+        dischargeActivity = DischargeActivityTracker(context).snapshot()
+    }
     val preferences = remember(context) {
         context.getSharedPreferences(BatteryAlertSettings.PREFERENCES, android.content.Context.MODE_PRIVATE)
     }
@@ -95,6 +100,24 @@ internal fun ChargingAndHealthDetails(
         )
     } else {
         InfoCard("Осталось работы от АКБ", runtime?.let(::formatBatteryDuration) ?: "Недостаточно данных")
+    if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
+        !reading.plugged && dischargeActivity?.active == true
+    ) {
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Статистика текущего разряда", style = MaterialTheme.typography.titleMedium)
+                DischargeTimeRow("Экран включён", dischargeActivity!!.totals.screenOnMillis)
+                DischargeTimeRow("Фоновая активность", dischargeActivity!!.totals.backgroundAwakeMillis)
+                DischargeTimeRow("Глубокий сон", dischargeActivity!!.totals.deepSleepMillis)
+                Text(
+                    "Время считается по системным монотонным часам. Неизвестные интервалы при перезапуске службы не добавляются.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+        }
+    }
+
         val currentWhileDischarging = reading?.normalizedCurrentMilliAmps
         if (reading?.status == BatteryManager.BATTERY_STATUS_DISCHARGING &&
             (currentWhileDischarging == null || abs(currentWhileDischarging) < 1.0)
@@ -181,6 +204,18 @@ internal fun ChargingAndHealthDetails(
         }
     }
 
+}
+
+@Composable
+private fun DischargeTimeRow(label: String, milliseconds: Long) {
+    val totalMinutes = milliseconds.coerceAtLeast(0L) / 60_000L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    val formatted = if (hours > 0L) "$hours ч $minutes мин" else "$minutes мин"
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        Text(formatted, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

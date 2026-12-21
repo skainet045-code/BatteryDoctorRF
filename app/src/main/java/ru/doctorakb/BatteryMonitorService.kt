@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.util.Log
@@ -37,6 +38,7 @@ class BatteryMonitorService : Service() {
     private lateinit var batteryManager: BatteryManager
     private lateinit var store: BatteryStore
     private lateinit var idleDrainTracker: IdleDrainTracker
+    private lateinit var dischargeActivityTracker: DischargeActivityTracker
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var speechReady = false
     @Volatile private var speechClosed = false
@@ -59,9 +61,13 @@ class BatteryMonitorService : Service() {
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> screenOff = true
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOff = true
+                    dischargeActivityTracker.onScreenStateChanged(true)
+                }
                 Intent.ACTION_SCREEN_ON -> {
                     screenOff = false
+                    dischargeActivityTracker.onScreenStateChanged(false)
                     serviceScope.launch { runCatching { idleDrainTracker.finish() } }
                 }
             }
@@ -109,6 +115,8 @@ class BatteryMonitorService : Service() {
         store = BatteryStore(applicationContext)
         idleDrainTracker = IdleDrainTracker(applicationContext)
         screenOff = !(getSystemService(PowerManager::class.java)?.isInteractive ?: true)
+        dischargeActivityTracker = DischargeActivityTracker(applicationContext)
+        dischargeActivityTracker.resume(screenOff)
         BatteryNotifications.createChannels(this)
         speechClosed = false
         textToSpeech = TextToSpeech(applicationContext) { status ->
@@ -191,6 +199,7 @@ class BatteryMonitorService : Service() {
                 CoroutineScope(Dispatchers.IO).launch {
                     serviceJob.cancelAndJoin()
                     runCatching { idleDrainTracker.finish() }
+                    runCatching { dischargeActivityTracker.finish() }
                     runCatching { store.close() }
                     shutdownCleanupCompleted = true
                     BatteryAlertSettings.setMonitoringEnabled(this@BatteryMonitorService, false)
@@ -289,6 +298,7 @@ class BatteryMonitorService : Service() {
                 sampleMutex.withLock {
                     store.record(reading)
                     idleDrainTracker.record(reading, screenOff)
+                    dischargeActivityTracker.record(reading, screenOff)
                     val alertSettings = BatteryAlertSettings.load(applicationContext)
                     val spokenMessages = BatteryNotifications.evaluate(applicationContext, reading, alertSettings)
                     if (alertSettings.voiceAlertsEnabled) spokenMessages.forEach(::speakAlert)

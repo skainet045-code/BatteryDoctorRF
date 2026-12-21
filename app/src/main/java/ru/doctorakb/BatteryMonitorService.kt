@@ -85,6 +85,9 @@ class BatteryMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Once shutdown starts, reject any late start/reset command. The service scope is
+        // being cancelled and the cleanup coroutine owns the final stopSelf call.
+        if (explicitStopRequested && intent?.action != ACTION_STOP) return START_NOT_STICKY
         if (intent?.action == ACTION_RESET_EXTREMA) {
             getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())

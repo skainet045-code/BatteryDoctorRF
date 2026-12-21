@@ -106,9 +106,9 @@ internal fun ChargingAndHealthDetails(
         ElevatedCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Статистика текущего разряда", style = MaterialTheme.typography.titleMedium)
-                DischargeTimeRow("Экран включён", dischargeActivity.totals.screenOnMillis)
-                DischargeTimeRow("Фоновая активность", dischargeActivity.totals.backgroundAwakeMillis)
-                DischargeTimeRow("Глубокий сон (Deep Sleep)", dischargeActivity.totals.deepSleepMillis)
+                DischargeTimeRow("Экран включён", dischargeActivity!!.totals.screenOnMillis)
+                DischargeTimeRow("Фоновая активность", dischargeActivity!!.totals.backgroundAwakeMillis)
+                DischargeTimeRow("Глубокий сон (Deep Sleep)", dischargeActivity!!.totals.deepSleepMillis)
                 Text(
                     "Время считается по системным монотонным часам. Неизвестные интервалы при перезапуске службы не добавляются.",
                     style = MaterialTheme.typography.bodySmall,
@@ -216,13 +216,6 @@ private fun DischargeTimeRow(label: String, milliseconds: Long) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
         Text(formatted, style = MaterialTheme.typography.bodyMedium)
     }
-}
-
-private fun formatActivityDuration(milliseconds: Long): String {
-    val totalMinutes = milliseconds.coerceAtLeast(0L) / 60_000L
-    val hours = totalMinutes / 60L
-    val minutes = totalMinutes % 60L
-    return if (hours > 0L) "${hours} ч ${minutes} мин" else "${minutes} мин"
 }
 
 @Composable

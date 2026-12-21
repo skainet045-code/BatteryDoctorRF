@@ -1,6 +1,16 @@
 package ru.doctorakb
 
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.action.ActionCallback
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionRunCallback
+import androidx.glance.clickable
 import androidx.compose.ui.graphics.Color
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -8,26 +18,32 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class BatteryInfoWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val values = withContext(Dispatchers.IO) {
-            BatteryStore(context).use { it.latestReading() }
+            readCurrentWidgetReading(context)
+                ?: BatteryStore(context).use { it.latestReading() }
         }
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val prefs = context.getSharedPreferences(WidgetConfigureActivity.PREFERENCES, Context.MODE_PRIVATE)
@@ -77,6 +93,12 @@ class BatteryInfoWidget : GlanceAppWidget() {
                         text = "  $status",
                         style = TextStyle(color = ColorProvider(Color(0xFFD0D5DD)), fontSize = 12.sp)
                     )
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_refresh),
+                        contentDescription = "Обновить показатели",
+                        modifier = GlanceModifier.size(18.dp)
+                            .clickable(actionRunCallback<RefreshBatteryInfoAction>())
+                    )
                 }
                 Text(
                     text = "$current  ·  $power",
@@ -89,4 +111,45 @@ class BatteryInfoWidget : GlanceAppWidget() {
 
 class BatteryInfoWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = BatteryInfoWidget()
+}
+
+private fun readCurrentWidgetReading(context: Context): BatteryReading? = runCatching {
+    val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        ?: return@runCatching null
+    val settings = BatteryAlertSettings.load(context)
+    BatteryReading.fromBatteryIntent(
+        batteryManager = context.getSystemService(BatteryManager::class.java),
+        intent = sticky,
+        currentUnit = settings.currentUnit,
+        invertCurrentSign = settings.invertCurrentSign,
+        manufacturerProfile = settings.manufacturerProfile
+    )
+}.getOrNull()
+
+class RefreshBatteryInfoAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
+    ) {
+        BatteryInfoWidget().update(context, glanceId)
+    }
+}
+
+class BatteryWidgetPowerReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != Intent.ACTION_POWER_CONNECTED &&
+            intent?.action != Intent.ACTION_POWER_DISCONNECTED
+        ) return
+
+        val pending = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                BatteryInfoWidget().updateAll(context)
+                BatteryWideWidgetReceiver.requestUpdate(context)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
 }

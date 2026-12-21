@@ -33,60 +33,64 @@ internal fun HealthScreen(
     val health = BatteryHealthCalculator.healthPercent(effectiveEstimatedCapacity, effectiveDesignCapacity)
     Text("Здоровье аккумулятора", style = MaterialTheme.typography.headlineSmall)
     val qualifiedSessions = estimate?.qualifiedSessions ?: 0
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Состояние и ресурс АКБ", style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold)
-            Text(
-                effectiveEstimatedCapacity?.let { "Оценка доступной ёмкости: ${it.roundToInt()} мА·ч" }
-                    ?: "Оценка доступной ёмкости пока недоступна",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Text(
-                health?.let { "Относительная проектная ёмкость: $it%" }
-                    ?: "Процент ресурса появится после накопления достаточных данных",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            estimate?.let {
-                Text(it.confidenceLabel, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary)
-            } ?: Text(
-                "Нужны достоверные данные счётчика заряда или одна длинная сессия.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Text("Сессий для высокой точности: $qualifiedSessions из 3",
-                style = MaterialTheme.typography.labelMedium)
-            LinearProgressIndicator(
-                progress = { qualifiedSessions / 3f },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
+    PremiumSectionCard(
+        title = "Состояние и ресурс АКБ",
+        subtitle = "Оценка по доступным данным Android; точность повышается по мере накопления реальных сессий."
+    ) {
+        Text(
+            effectiveEstimatedCapacity?.let { "Оценка доступной ёмкости: ${it.roundToInt()} мА·ч" }
+                ?: "Оценка доступной ёмкости пока недоступна",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            health?.let { "Относительная проектная ёмкость: $it%" }
+                ?: "Процент ресурса появится после накопления достаточных данных",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        estimate?.let {
+            Text(it.confidenceLabel, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary)
+        } ?: Text(
+            "Нужны достоверные данные счётчика заряда или одна длинная сессия.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+        Text("Сессий для высокой точности: $qualifiedSessions из 3",
+            style = MaterialTheme.typography.labelMedium)
+        LinearProgressIndicator(
+            progress = { qualifiedSessions / 3f },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
-    AlertSwitch(
-        title = "Двухъячеечная батарея (×2)",
-        checked = dualCellEnabled,
-        onCheckedChange = onDualCellChange
-    )
-    Text(
-        "Включайте вручную, только если значения счётчика и проектной ёмкости указаны для одной ячейки. Автоопределение не выполняется.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.secondary
-    )
-    OutlinedTextField(
-        value = designCapacityText,
-        onValueChange = onDesignCapacityChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text("Проектная ёмкость, мА·ч") },
-        supportingText = {
-            Text(if (designCapacityError) "Введите значение от 500 до 20 000 мА·ч" else "Укажите ёмкость из характеристик устройства")
-        },
-        isError = designCapacityError,
-        singleLine = true
-    )
-    Button(onClick = onSaveDesignCapacity) { Text("Сохранить ёмкость") }
-    Button(onClick = onSharePassport, modifier = Modifier.fillMaxWidth()) {
-        Text("Поделиться паспортом АКБ")
+    PremiumSectionCard(
+        title = "Конфигурация батареи",
+        subtitle = "Уточните тип аккумулятора и проектную ёмкость, чтобы расчёт здоровья был корректнее."
+    ) {
+        AlertSwitch(
+            title = "Двухъячеечная батарея (×2)",
+            checked = dualCellEnabled,
+            onCheckedChange = onDualCellChange
+        )
+        Text(
+            "Включайте вручную, только если значения счётчика и проектной ёмкости указаны для одной ячейки. Автоопределение не выполняется.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
+        OutlinedTextField(
+            value = designCapacityText,
+            onValueChange = onDesignCapacityChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Проектная ёмкость, мА·ч") },
+            supportingText = {
+                Text(if (designCapacityError) "Введите значение от 500 до 20 000 мА·ч" else "Укажите ёмкость из характеристик устройства")
+            },
+            isError = designCapacityError,
+            singleLine = true
+        )
+        Button(onClick = onSaveDesignCapacity, modifier = Modifier.fillMaxWidth()) { Text("Сохранить ёмкость") }
+        Button(onClick = onSharePassport, modifier = Modifier.fillMaxWidth()) {
+            Text("Поделиться паспортом АКБ")
+        }
     }
     InfoCard("Наблюдаемый расход циклов (нижняя оценка)", formatCycles(observedDischargeCycles))
     Text(

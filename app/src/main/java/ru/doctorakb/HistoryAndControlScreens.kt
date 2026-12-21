@@ -37,13 +37,14 @@ internal fun ManufacturerProfileSelector(
         BatteryManufacturerProfile.GOOGLE_PIXEL -> "Профиль Google Pixel"
         BatteryManufacturerProfile.HUAWEI_HONOR -> "Профиль Huawei и Honor"
     }
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Профиль производителя", style = MaterialTheme.typography.titleMedium)
-            Text(selectedProfile.title, fontWeight = FontWeight.SemiBold)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
-            Button(onClick = { sheetVisible = true }) { Text("Выбрать профиль") }
-        }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text("Профиль производителя", style = MaterialTheme.typography.titleSmall)
+        Text(selectedProfile.title, fontWeight = FontWeight.SemiBold)
+        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        Button(onClick = { sheetVisible = true }) { Text("Выбрать профиль") }
     }
     if (sheetVisible) {
         ModalBottomSheet(onDismissRequest = { sheetVisible = false }) {
@@ -76,22 +77,23 @@ internal fun BatteryOptimizationCard(
     ignoringOptimizations: Boolean,
     onOpenSettings: () -> Unit
 ) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Стабильность работы в фоне", style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (ignoringOptimizations) "Ограничения оптимизации батареи для приложения отключены."
-                else "Система может ограничивать фоновые задачи. Для более надёжной записи сессий и автостарта при подключении зарядки рекомендуется разрешить работу без оптимизации батареи.",
-                color = MaterialTheme.colorScheme.secondary,
-                style = MaterialTheme.typography.bodySmall
-            )
-            if (!ignoringOptimizations) {
-                Button(onClick = onOpenSettings) { Text("Отключить ограничение батареи") }
-            }
-            Text(
-                "Samsung One UI: добавьте приложение в список никогда не переводимых в сон. Xiaomi / MIUI: разрешите автозапуск и выберите «Нет ограничений» для фоновой работы. Названия пунктов могут отличаться в зависимости от версии прошивки.",
-                style = MaterialTheme.typography.bodySmall
-            )
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("Стабильность работы в фоне", style = MaterialTheme.typography.titleSmall)
+        Text(
+            if (ignoringOptimizations) "Ограничения оптимизации батареи для приложения отключены."
+            else "Система может ограничивать фоновые задачи. Для более надёжной записи сессий и автостарта при подключении зарядки рекомендуется разрешить работу без оптимизации батареи.",
+            color = MaterialTheme.colorScheme.secondary,
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (!ignoringOptimizations) {
+            Button(onClick = onOpenSettings) { Text("Отключить ограничение батареи") }
         }
+        Text(
+            "Samsung One UI: добавьте приложение в список никогда не переводимых в сон. Xiaomi / MIUI: разрешите автозапуск и выберите «Нет ограничений» для фоновой работы. Названия пунктов могут отличаться в зависимости от версии прошивки.",
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }

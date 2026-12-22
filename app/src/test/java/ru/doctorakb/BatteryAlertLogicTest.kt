@@ -30,3 +30,17 @@ class BatteryAlertLogicTest {
         assertTrue(second.shouldNotify)
     }
 }
+
+    @Test
+    fun lowBatterySpeechMessageIncludesTheCurrentPercentage() {
+        assertEquals(
+            "Низкий заряд аккумулятора: осталось 15 процентов.",
+            BatteryAlertLogic.lowBatterySpokenMessage(15)
+        )
+    }
+
+    @Test
+    fun lowBatterySpeechMessageIsAbsentWhenPercentageIsUnavailable() {
+        assertNull(BatteryAlertLogic.lowBatterySpokenMessage(null))
+    }
+}

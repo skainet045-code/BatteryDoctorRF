@@ -169,8 +169,12 @@ class BatteryMonitorService : Service() {
             getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())
                 .apply()
-            updateForegroundNotification(store.latestReading())
-            return START_STICKY
+            // A notification action can recreate a process-dead service. In that case
+            // continue through normal startup instead of leaving an idle foreground service.
+            if (MonitoringCommandPolicy.shouldReturnAfterReset(hasEnteredForeground)) {
+                updateForegroundNotification(store.latestReading())
+                return START_STICKY
+            }
         }
         if (intent?.action == ACTION_STOP) {
             if (!explicitStopRequested) {
@@ -214,17 +218,26 @@ class BatteryMonitorService : Service() {
             return START_NOT_STICKY
         }
         BatteryAlertSettings.setMonitoringEnabled(this, true)
-        if (intent?.action == ACTION_BOOT_RESTORE) {
-            // Promote immediately, before reading the database or collecting the first sample.
-            enterForeground(BatteryNotifications.buildBootRestored(this, ongoing = true))
-            getSystemService(android.app.NotificationManager::class.java).notify(
-                BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
-                BatteryNotifications.buildBootRestored(this, ongoing = false)
-            )
-        } else {
-            updateForegroundNotification(store.latestReading())
+        try {
+            if (intent?.action == ACTION_BOOT_RESTORE) {
+                // Promote immediately, before reading the database or collecting the first sample.
+                enterForeground(BatteryNotifications.buildBootRestored(this, ongoing = true))
+                getSystemService(android.app.NotificationManager::class.java).notify(
+                    BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
+                    BatteryNotifications.buildBootRestored(this, ongoing = false)
+                )
+            } else {
+                updateForegroundNotification(store.latestReading())
+            }
+            hasEnteredForeground = true
+        } catch (failure: RuntimeException) {
+            // Android/OEM policy may reject foreground promotion (for example after boot).
+            // Do not leave a stale "monitoring enabled" flag or crash the process.
+            Log.e(TAG, "Could not promote battery monitor to foreground", failure)
+            BatteryAlertSettings.setMonitoringEnabled(this, false)
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
-        hasEnteredForeground = true
 
         val sticky = registerBatteryReceiverIfNeeded()
         registerScreenReceiverIfNeeded()

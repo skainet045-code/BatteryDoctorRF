@@ -44,4 +44,20 @@ class BatteryAlertLogicTest {
     fun lowBatterySpeechMessageIsAbsentWhenPercentageIsUnavailable() {
         assertNull(BatteryAlertLogic.lowBatterySpokenMessage(null))
     }
+
+    @Test
+    fun everyBatteryAlertHasRussianSpeechText() {
+        assertEquals(
+            "Достигнут установленный предел зарядки: 80 процентов.",
+            BatteryAlertLogic.highChargeSpokenMessage(80)
+        )
+        assertEquals(
+            "Внимание. Высокая температура аккумулятора: 46 градусов.",
+            BatteryAlertLogic.highTemperatureSpokenMessage(46)
+        )
+        assertEquals(
+            "Аккумулятор полностью заряжен.",
+            BatteryAlertLogic.fullChargeSpokenMessage()
+        )
+    }
 }

@@ -202,12 +202,19 @@ class AppBackupManager(private val context: Context) {
             require(values is JSONObject) { "Неверный формат раздела настроек." }
             require(values.length() <= 1000)
             values.keys().forEach { key ->
-                when (val value = values.get(key)) {
+                val value = values.get(key)
+                when (value) {
                     JSONObject.NULL, is String, is Boolean, is Number -> Unit
                     is JSONArray -> require((0 until value.length()).all { value.opt(it) is String }) {
                         "Неверный формат списка настроек."
                     }
                     else -> throw IllegalArgumentException("Неверный формат настройки.")
+                }
+                val expectedKind = BackupPreferenceSchema.kindFor(section, key)
+                if (value !== JSONObject.NULL && expectedKind != null) {
+                    require(BackupPreferenceSchema.isValid(expectedKind, value)) {
+                        "Неверный тип настройки $key."
+                    }
                 }
                 if (section == "doctor_akb_cable_tests" && key == "records_json") {
                     require(values.get(key) is String) { "Неверный формат истории тестов кабеля." }
@@ -285,12 +292,22 @@ class AppBackupManager(private val context: Context) {
                 if (name == "doctor_akb_idle_drain" && key == "active_interval") return@forEach
                 when (val value = values.get(key)) {
                     JSONObject.NULL -> Unit
-                    is String -> editor.putString(key, value)
-                    is Boolean -> editor.putBoolean(key, value)
-                    is Int -> editor.putInt(key, value)
-                    is Long -> editor.putLong(key, value)
-                    is Double -> editor.putFloat(key, value.toFloat())
-                    is JSONArray -> editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
+                    else -> {
+                        when (BackupPreferenceSchema.kindFor(name, key)) {
+                            BackupPreferenceSchema.Kind.BOOLEAN -> editor.putBoolean(key, value as Boolean)
+                            BackupPreferenceSchema.Kind.INTEGER -> editor.putInt(key, (value as Number).toInt())
+                            BackupPreferenceSchema.Kind.LONG -> editor.putLong(key, (value as Number).toLong())
+                            BackupPreferenceSchema.Kind.STRING -> editor.putString(key, value as String)
+                            null -> when (value) {
+                                is String -> editor.putString(key, value)
+                                is Boolean -> editor.putBoolean(key, value)
+                                is Int -> editor.putInt(key, value)
+                                is Long -> editor.putLong(key, value)
+                                is Double -> editor.putFloat(key, value.toFloat())
+                                is JSONArray -> editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
+                            }
+                        }
+                    }
                 }
             }
             if (name == "doctor_akb_settings") editor.putBoolean("monitoring_enabled", false)

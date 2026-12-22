@@ -16,6 +16,8 @@ object BatteryTelemetryReader {
     private var lastCurrentUnit: CurrentUnit? = null
     private var lastInvertCurrentSign: Boolean? = null
     private var lastManufacturerProfile: BatteryManufacturerProfile? = null
+    private var lastSampleAt: Long? = null
+    private const val MAX_SMOOTHING_GAP_MS = 5 * 60_000L
 
     fun read(
         manager: BatteryManager,
@@ -37,11 +39,16 @@ object BatteryTelemetryReader {
 
     @Synchronized
     fun smooth(reading: BatteryReading): BatteryReading {
-        if ((lastChargingState != null && lastChargingState != reading.charging) ||
+        val previousSampleAt = lastSampleAt
+        if ((previousSampleAt != null &&
+                (reading.recordedAt < previousSampleAt ||
+                    reading.recordedAt - previousSampleAt > MAX_SMOOTHING_GAP_MS)) ||
+            (lastChargingState != null && lastChargingState != reading.charging) ||
             (lastCurrentUnit != null && lastCurrentUnit != reading.currentUnit) ||
             (lastInvertCurrentSign != null && lastInvertCurrentSign != reading.invertCurrentSign) ||
             (lastManufacturerProfile != null && lastManufacturerProfile != reading.manufacturerProfile)
         ) recentCurrentMa.clear()
+        lastSampleAt = reading.recordedAt
         lastChargingState = reading.charging
         lastCurrentUnit = reading.currentUnit
         lastInvertCurrentSign = reading.invertCurrentSign
@@ -52,8 +59,12 @@ object BatteryTelemetryReader {
             invertSign = reading.invertCurrentSign,
             unit = reading.currentUnit,
             status = reading.status
-        ) ?: return reading.copy(smoothedCurrentMilliAmps = null)
-        if (!normalized.isFinite()) return reading
+        )
+        if (normalized == null || !normalized.isFinite()) {
+            // Never blend a fresh sensor value with stale samples across an unavailable gap.
+            recentCurrentMa.clear()
+            return reading.copy(smoothedCurrentMilliAmps = null)
+        }
         recentCurrentMa.addLast(normalized)
         while (recentCurrentMa.size > 5) recentCurrentMa.removeFirst()
         return reading.copy(smoothedCurrentMilliAmps = recentCurrentMa.average())
@@ -66,6 +77,7 @@ object BatteryTelemetryReader {
         lastCurrentUnit = null
         lastInvertCurrentSign = null
         lastManufacturerProfile = null
+        lastSampleAt = null
     }
 }
 

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -219,15 +220,25 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     fun startMonitoringService() {
-        val intent = Intent(context, BatteryMonitorService::class.java)
-            .setAction(BatteryMonitorService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
-        }
         BatteryAlertSettings.setMonitoringEnabled(context, true)
-        monitoring = true
+        try {
+            val intent = Intent(context, BatteryMonitorService::class.java)
+                .setAction(BatteryMonitorService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            monitoring = true
+        } catch (failure: RuntimeException) {
+            BatteryAlertSettings.setMonitoringEnabled(context, false)
+            monitoring = false
+            Toast.makeText(
+                context,
+                "Не удалось запустить мониторинг: ${failure.message ?: "ошибка Android"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -270,6 +281,11 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     LaunchedEffect(context) {
+        // The user may close and reopen the UI while monitoring should stay enabled.
+        // Reconcile the persisted preference with the foreground service on launch.
+        if (BatteryAlertSettings.isMonitoringEnabled(context)) {
+            startMonitoringService()
+        }
         if (settings.autoStartOnPower) PowerAutoStart.schedule(context)
         val lifecycleOwner = context as? LifecycleOwner ?: return@LaunchedEffect
         var lastObservedCyclesRefreshAt = 0L
@@ -284,7 +300,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             // Dashboard polling is UI work; the user-enabled foreground service samples in background.
             while (true) {
                 reading = withContext(Dispatchers.IO) { readCurrentBattery(context) }
-                val windowStart = System.currentTimeMillis() - 15L * 60L * 1_000L
+                val windowStart = System.currentTimeMillis() - 60L * 60L * 1_000L
                 val refreshObservedCycles = System.currentTimeMillis() - lastObservedCyclesRefreshAt >= 60_000L
                 val data = withContext(Dispatchers.IO) {
                     BatteryStore(context).use { store ->
@@ -293,7 +309,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                             capacity = store.estimatedCapacityMah(reading),
                             latestReading = store.latestReading(),
                             sessionReadings = store.currentSessionReadings(),
-                            graphReadings = store.recentReadingsSince(windowStart),
+                            graphReadings = store.recentReadingsSince(windowStart, limit = 2_000),
                             observedDischargeCycles = if (refreshObservedCycles) store.observedDischargeCycles() else null
                         )
                     }
@@ -318,7 +334,7 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Scaffold(
-            topBar = { if (!pipMode && !nightClockMode) TopAppBar(title = { Text("Доктор АКБ и Зарядки") }) },
+            topBar = { if (!pipMode && !nightClockMode) TopAppBar(modifier = Modifier.statusBarsPadding(), title = { Text("Доктор АКБ и Зарядки") }) },
             bottomBar = {
                 if (!pipMode && !nightClockMode) NavigationBar {
                     Screen.entries.forEach { screen ->
@@ -693,9 +709,6 @@ private fun ControlScreen(
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))
     }
-    AlertSwitch("Усиленный звук при перегреве", settings.alarmScreenEnabled) {
-        onSettingsChange(settings.copy(alarmScreenEnabled = it))
-    }
     Text(
         "Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
         style = MaterialTheme.typography.bodySmall,
@@ -734,7 +747,7 @@ private fun ControlScreen(
         onSettingsChange(settings.copy(voiceAlertsEnabled = it))
     }
     Text(
-        "Русская речь при достижении установленного предела заряда (по умолчанию 80%) и при перегреве. Работает, когда включён мониторинг и доступны голосовые данные русского языка.",
+        "Русский голос озвучивает низкий заряд, достижение предела зарядки, перегрев и полную зарядку. Системный звук будильника не используется; нужен установленный русский голосовой пакет.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
     )
     Text(

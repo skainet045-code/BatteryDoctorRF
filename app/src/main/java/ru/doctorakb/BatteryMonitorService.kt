@@ -40,6 +40,8 @@ class BatteryMonitorService : Service() {
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var speechReady = false
     @Volatile private var speechClosed = false
+    private val speechLock = Any()
+    private val pendingSpeechAlerts = java.util.ArrayDeque<String>()
     @Volatile private var screenOff = false
     private var receiverRegistered = false
     private var screenReceiverRegistered = false
@@ -112,6 +114,7 @@ class BatteryMonitorService : Service() {
         textToSpeech = TextToSpeech(applicationContext) { status ->
             if (status != TextToSpeech.SUCCESS || speechClosed) {
                 speechReady = false
+                synchronized(speechLock) { pendingSpeechAlerts.clear() }
                 Log.w(TAG, "Text-to-speech initialization failed: status=$status")
                 return@TextToSpeech
             }
@@ -128,9 +131,13 @@ class BatteryMonitorService : Service() {
                     languageStatus != TextToSpeech.LANG_NOT_SUPPORTED
                 if (!speechReady) {
                     Log.w(TAG, "Russian TTS voice is unavailable: status=$languageStatus")
+                    synchronized(speechLock) { pendingSpeechAlerts.clear() }
+                } else {
+                    flushPendingSpeechAlerts()
                 }
             }.onFailure {
                 speechReady = false
+                synchronized(speechLock) { pendingSpeechAlerts.clear() }
                 Log.e(TAG, "Could not configure text-to-speech", it)
             }
         }
@@ -162,11 +169,12 @@ class BatteryMonitorService : Service() {
             getSharedPreferences(BatteryAlertSettings.PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(KEY_METRICS_RESET_AT, System.currentTimeMillis())
                 .apply()
-            getSystemService(android.app.NotificationManager::class.java).notify(
-                BatteryNotifications.MONITOR_NOTIFICATION_ID,
-                BatteryNotifications.buildOngoing(applicationContext, store.latestReading())
-            )
-            return START_STICKY
+            // A notification action can recreate a process-dead service. In that case
+            // continue through normal startup instead of leaving an idle foreground service.
+            if (MonitoringCommandPolicy.shouldReturnAfterReset(hasEnteredForeground)) {
+                // Resetting chart extrema does not change the foreground notification content.
+                return START_STICKY
+            }
         }
         if (intent?.action == ACTION_STOP) {
             if (!explicitStopRequested) {
@@ -195,6 +203,8 @@ class BatteryMonitorService : Service() {
                     }
                     withContext(Dispatchers.Main.immediate) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
+                        getSystemService(android.app.NotificationManager::class.java)
+                            .cancel(BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID)
                         // A repeated or late start command may advance startId during cleanup.
                         // Stop unconditionally after shutdown has fully completed.
                         stopSelf()
@@ -203,16 +213,33 @@ class BatteryMonitorService : Service() {
             }
             return START_NOT_STICKY
         }
-        if (intent?.action != ACTION_START && intent?.action != ACTION_AUTO_START && !BatteryAlertSettings.isMonitoringEnabled(this)) {
+        if (intent?.action != ACTION_START && intent?.action != ACTION_AUTO_START && intent?.action != ACTION_BOOT_RESTORE && !BatteryAlertSettings.isMonitoringEnabled(this)) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
         BatteryAlertSettings.setMonitoringEnabled(this, true)
-        val initial = BatteryNotifications.buildOngoing(this, store.latestReading())
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, initial)
-        hasEnteredForeground = true
+        try {
+            if (intent?.action == ACTION_BOOT_RESTORE) {
+                // Promote immediately, before reading the database or collecting the first sample.
+                enterForeground(BatteryNotifications.buildBootRestored(this, ongoing = true))
+                getSystemService(android.app.NotificationManager::class.java).notify(
+                    BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
+                    BatteryNotifications.buildBootRestored(this, ongoing = false)
+                )
+            } else if (!hasEnteredForeground) {
+                // Promote immediately. Building the detailed notification scans recent SQLite
+                // history and must not delay the foreground-service startup deadline.
+                enterForeground(BatteryNotifications.buildStarting(this))
+            }
+            hasEnteredForeground = true
+        } catch (failure: RuntimeException) {
+            // Android/OEM policy may reject foreground promotion (for example after boot).
+            // Do not leave a stale "monitoring enabled" flag or crash the process.
+            Log.e(TAG, "Could not promote battery monitor to foreground", failure)
+            BatteryAlertSettings.setMonitoringEnabled(this, false)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
 
         val sticky = registerBatteryReceiverIfNeeded()
         registerScreenReceiverIfNeeded()
@@ -288,9 +315,7 @@ class BatteryMonitorService : Service() {
                     val alertSettings = BatteryAlertSettings.load(applicationContext)
                     val spokenMessages = BatteryNotifications.evaluate(applicationContext, reading, alertSettings)
                     if (alertSettings.voiceAlertsEnabled) spokenMessages.forEach(::speakAlert)
-                    val updated = BatteryNotifications.buildOngoing(applicationContext, reading)
-                    getSystemService(android.app.NotificationManager::class.java)
-                        .notify(BatteryNotifications.MONITOR_NOTIFICATION_ID, updated)
+                    updateForegroundNotification(reading)
                     BatteryInfoWidget().updateAll(applicationContext)
                     BatteryWideWidgetReceiver.requestUpdate(applicationContext)
                 }
@@ -301,14 +326,59 @@ class BatteryMonitorService : Service() {
             }
         }
     }
-    private fun speakAlert(message: String) {
-        if (!speechReady || speechClosed) {
-            Log.w(TAG, "Voice alert skipped: TTS is not ready")
-            return
+    private fun updateForegroundNotification(reading: BatteryReading?) {
+        enterForeground(BatteryNotifications.buildOngoing(this, reading))
+    }
+
+    private fun enterForeground(notification: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                BatteryNotifications.MONITOR_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(BatteryNotifications.MONITOR_NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun speakAlert(message: String) {
+        val shouldSpeakNow = synchronized(speechLock) {
+            if (speechClosed) {
+                false
+            } else if (speechReady) {
+                true
+            } else {
+                if (pendingSpeechAlerts.size >= MAX_PENDING_SPEECH_ALERTS) {
+                    pendingSpeechAlerts.removeFirst()
+                }
+                pendingSpeechAlerts.addLast(message)
+                false
+            }
+        }
+        if (shouldSpeakNow) speakNow(message)
+    }
+
+    private fun flushPendingSpeechAlerts() {
+        val queued = synchronized(speechLock) {
+            if (!speechReady || speechClosed) {
+                emptyList()
+            } else {
+                buildList {
+                    while (pendingSpeechAlerts.isNotEmpty()) {
+                        add(pendingSpeechAlerts.removeFirst())
+                    }
+                }
+            }
+        }
+        queued.forEach(::speakNow)
+    }
+
+    private fun speakNow(message: String) {
+        if (!speechReady || speechClosed) return
         val result = textToSpeech?.speak(
             message,
-            TextToSpeech.QUEUE_FLUSH,
+            TextToSpeech.QUEUE_ADD,
             null,
             "doctor-akb-${System.currentTimeMillis()}"
         ) ?: TextToSpeech.ERROR
@@ -324,8 +394,11 @@ class BatteryMonitorService : Service() {
             store.close()
             if (explicitStopRequested) BatteryAlertSettings.setMonitoringEnabled(this, false)
         }
-        speechClosed = true
-        speechReady = false
+        synchronized(speechLock) {
+            speechClosed = true
+            speechReady = false
+            pendingSpeechAlerts.clear()
+        }
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
@@ -350,11 +423,13 @@ class BatteryMonitorService : Service() {
     companion object {
         const val ACTION_START = "ru.doctorakb.action.START_MONITORING"
         const val ACTION_AUTO_START = "ru.doctorakb.action.AUTO_START_MONITORING"
+        const val ACTION_BOOT_RESTORE = "ru.doctorakb.action.BOOT_RESTORE_MONITORING"
         const val ACTION_STOP = "ru.doctorakb.action.STOP_MONITORING"
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
         private const val AUTO_STOP_DELAY_MS = 60_000L
+        private const val MAX_PENDING_SPEECH_ALERTS = 8
         private const val TAG = "BatteryMonitorService"
     }
 }

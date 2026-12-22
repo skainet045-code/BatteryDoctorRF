@@ -31,4 +31,16 @@ class BatteryHealthCalculatorTest {
         assertNull(BatteryHealthCalculator.estimate(emptyList(), 3_800_000L, 0))
         assertNull(BatteryHealthCalculator.estimate(emptyList(), 3_800_000L, 101))
     }
+    @Test fun sessionCapacityRejectsNonPositiveOrOverflowingCounters() {
+        assertNull(BatteryHealthCalculator.estimateSessionCapacityMah(
+            longSession.copy(startCounterMicroAh = 0L)
+        ))
+        assertNull(BatteryHealthCalculator.estimateSessionCapacityMah(
+            longSession.copy(startCounterMicroAh = -1L)
+        ))
+        assertNull(BatteryHealthCalculator.estimateSessionCapacityMah(
+            longSession.copy(startCounterMicroAh = Long.MIN_VALUE, endCounterMicroAh = Long.MAX_VALUE)
+        ))
+    }
+
 }

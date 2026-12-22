@@ -10,7 +10,7 @@ data class BatteryAlertSettings(
     val highChargeEnabled: Boolean = true,
     val highTemperatureEnabled: Boolean = true,
     val fullChargeEnabled: Boolean = true,
-    val voiceAlertsEnabled: Boolean = false,
+    val voiceAlertsEnabled: Boolean = true,
     val dualCellEnabled: Boolean = false,
     val currentUnit: CurrentUnit = CurrentUnit.AUTO,
     val invertCurrentSign: Boolean = false,
@@ -47,6 +47,7 @@ data class BatteryAlertSettings(
         private const val KEY_TEMP_ENABLED = "alert_temp_enabled"
         private const val KEY_FULL_ENABLED = "alert_full_enabled"
         private const val KEY_VOICE_ENABLED = "voice_alerts_enabled"
+        private const val KEY_VOICE_MIGRATION_VERSION = "voice_alerts_migration_version"
         private const val KEY_DUAL_CELL = "battery_dual_cell_enabled"
         private const val KEY_CURRENT_UNIT = "battery_current_unit"
         private const val KEY_INVERT_CURRENT_SIGN = "battery_current_sign_inverted"
@@ -58,6 +59,11 @@ data class BatteryAlertSettings(
 
         fun load(context: Context): BatteryAlertSettings {
             val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+            // Enable spoken alerts once for existing installations; later user changes are preserved.
+            if (prefs.getInt(KEY_VOICE_MIGRATION_VERSION, 0) < 1) {
+                prefs.edit().putBoolean(KEY_VOICE_ENABLED, true)
+                    .putInt(KEY_VOICE_MIGRATION_VERSION, 1).apply()
+            }
             return BatteryAlertSettings(
                 lowBatteryPercent = prefs.getInt(KEY_LOW_PERCENT, 20).coerceIn(5, 50),
                 highChargePercent = prefs.getInt(KEY_HIGH_PERCENT, 80).coerceIn(50, 100),
@@ -66,7 +72,7 @@ data class BatteryAlertSettings(
                 highChargeEnabled = prefs.getBoolean(KEY_HIGH_ENABLED, true),
                 highTemperatureEnabled = prefs.getBoolean(KEY_TEMP_ENABLED, true),
                 fullChargeEnabled = prefs.getBoolean(KEY_FULL_ENABLED, true),
-                voiceAlertsEnabled = prefs.getBoolean(KEY_VOICE_ENABLED, false),
+                voiceAlertsEnabled = prefs.getBoolean(KEY_VOICE_ENABLED, true),
                 dualCellEnabled = prefs.getBoolean(KEY_DUAL_CELL, false),
                 currentUnit = runCatching {
                     CurrentUnit.valueOf(prefs.getString(KEY_CURRENT_UNIT, CurrentUnit.AUTO.name) ?: CurrentUnit.AUTO.name)

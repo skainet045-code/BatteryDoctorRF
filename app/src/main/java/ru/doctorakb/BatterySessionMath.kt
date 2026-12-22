@@ -17,6 +17,7 @@ object BatterySessionMath {
         endPercent: Int
     ): Double? {
         if (startChargeCounterMicroAh == null || endChargeCounterMicroAh == null) return null
+        if (startChargeCounterMicroAh <= 0L || endChargeCounterMicroAh <= startChargeCounterMicroAh) return null
         if (startPercent !in 0..100 || endPercent !in 0..100) return null
 
         val stateOfChargeDelta = endPercent - startPercent
@@ -26,7 +27,8 @@ object BatterySessionMath {
         if (counterDeltaMicroAh <= 0L) return null
 
         val deltaMah = counterDeltaMicroAh / 1_000.0
-        return deltaMah / (stateOfChargeDelta / 100.0)
+        val capacity = deltaMah / (stateOfChargeDelta / 100.0)
+        return capacity.takeIf { it.isFinite() && it in 500.0..20_000.0 }
     }
 
     fun healthPercent(estimatedCapacityMah: Double?, designCapacityMah: Int?): Int? {

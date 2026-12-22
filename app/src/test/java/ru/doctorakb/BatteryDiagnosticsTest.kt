@@ -107,4 +107,11 @@ class BatteryDiagnosticsTest {
         assertEquals(50, BatteryDiagnostics.currentStabilityPercent(listOf(1_500.0, 2_500.0)))
         assertNull(BatteryDiagnostics.currentStabilityPercent(listOf(1_000.0)))
     }
+    @Test
+    fun rejectsImplausibleRawCurrentSensorValues() {
+        assertNull(BatteryTelemetryManager.toMilliAmps(Long.MAX_VALUE))
+        assertNull(BatteryTelemetryManager.toMilliAmps(20_000_001L))
+        assertEquals(20_000.0, BatteryTelemetryManager.toMilliAmps(20_000_000L)!!, 0.001)
+    }
+
 }

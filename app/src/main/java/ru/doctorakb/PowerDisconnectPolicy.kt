@@ -7,3 +7,8 @@ internal object PowerDisconnectPolicy {
         startedAutomatically: Boolean
     ): Boolean = autoStartEnabled && startedAutomatically
 }
+
+/** Existing services can handle a reset in place; recreated services must run full startup. */
+internal object MonitoringCommandPolicy {
+    fun shouldReturnAfterReset(hasEnteredForeground: Boolean): Boolean = hasEnteredForeground
+}

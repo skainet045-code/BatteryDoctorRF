@@ -29,7 +29,7 @@ data class KernelBatterySnapshot(
 /** Read optional kernel metrics and preserve BatteryManager fallback data when nodes are hidden. */
 object KernelAndBatteryReader {
     private const val BATTERY_ROOT = "/sys/class/power_supply/battery"
-    private const val MAX_CURRENT_RAW = 20_000_000L
+    private const val MAX_CURRENT_RAW = BatteryTelemetryManager.MAX_RAW_CURRENT
     private val defaultCurrentNowPaths = listOf(
         "$BATTERY_ROOT/current_now", "$BATTERY_ROOT/batt_current_now",
         "/sys/class/power_supply/bms/current_now", "/sys/class/power_supply/main/current_now"

@@ -32,7 +32,8 @@ object BatteryTelemetryReader {
     /** Select a usable NOW sample, falling back to AVERAGE for stale/near-zero OEM readings. */
     fun selectCurrentProperty(currentNow: Long?, currentAverage: Long?): Long? {
         fun usable(value: Long?): Long? = value?.takeIf {
-            it != Long.MIN_VALUE && kotlin.math.abs(it.toDouble()) > 1.0
+            it != Long.MIN_VALUE && kotlin.math.abs(it.toDouble()) > 1.0 &&
+                kotlin.math.abs(it.toDouble()) <= BatteryTelemetryManager.MAX_RAW_CURRENT.toDouble()
         }
         return usable(currentNow) ?: usable(currentAverage)
     }

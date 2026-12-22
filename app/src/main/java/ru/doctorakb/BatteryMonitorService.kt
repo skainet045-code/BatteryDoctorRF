@@ -51,6 +51,7 @@ class BatteryMonitorService : Service() {
     private var hasEnteredForeground = false
     @Volatile private var shutdownCleanupCompleted = false
     @Volatile private var componentsInitialized = false
+    @Volatile private var lastForegroundNotification: android.app.Notification? = null
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -95,6 +96,30 @@ class BatteryMonitorService : Service() {
     private fun isPowerConnected(): Boolean {
         val sticky = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         return (sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+    }
+
+    private val foregroundNotificationWatchdog = object : Runnable {
+        override fun run() {
+            if (explicitStopRequested || !hasEnteredForeground) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+                val notificationIsVisible = runCatching {
+                    notificationManager.activeNotifications.any {
+                        it.id == BatteryNotifications.MONITOR_NOTIFICATION_ID
+                    }
+                }.onFailure {
+                    Log.w(TAG, "Could not inspect active foreground notification", it)
+                }.getOrDefault(true)
+                if (!notificationIsVisible) {
+                    lastForegroundNotification?.let { notification ->
+                        runCatching { enterForeground(notification) }
+                            .onSuccess { Log.i(TAG, "Restored dismissed foreground notification") }
+                            .onFailure { Log.w(TAG, "Could not restore foreground notification", it) }
+                    }
+                }
+            }
+            mainHandler.postDelayed(this, FOREGROUND_NOTIFICATION_CHECK_MS)
+        }
     }
 
     private val periodicSampler = object : Runnable {

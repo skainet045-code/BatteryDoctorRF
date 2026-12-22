@@ -103,13 +103,20 @@ class BatteryMonitorService : Service() {
             if (explicitStopRequested || !hasEnteredForeground) return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val notificationManager = getSystemService(android.app.NotificationManager::class.java)
-                val notificationIsVisible = runCatching {
-                    notificationManager.activeNotifications.any {
-                        it.id == BatteryNotifications.MONITOR_NOTIFICATION_ID
-                    }
-                }.onFailure {
-                    Log.w(TAG, "Could not inspect active foreground notification", it)
-                }.getOrDefault(true)
+                val notificationsAllowed = notificationManager.areNotificationsEnabled() &&
+                    notificationManager.getNotificationChannel(BatteryNotifications.MONITOR_CHANNEL_ID)
+                        ?.importance != android.app.NotificationManager.IMPORTANCE_NONE
+                val notificationIsVisible = if (!notificationsAllowed) {
+                    true // Respect the user's app/channel notification settings.
+                } else {
+                    runCatching {
+                        notificationManager.activeNotifications.any {
+                            it.id == BatteryNotifications.MONITOR_NOTIFICATION_ID
+                        }
+                    }.onFailure {
+                        Log.w(TAG, "Could not inspect active foreground notification", it)
+                    }.getOrDefault(true)
+                }
                 if (!notificationIsVisible) {
                     lastForegroundNotification?.let { notification ->
                         runCatching { enterForeground(notification) }

@@ -65,4 +65,10 @@ class BatteryTelemetryReaderTest {
         assertEquals(3_000.0, afterGap.normalizedCurrentMilliAmps!!, 0.001)
     }
 
+    @Test
+    fun skipsImplausibleCurrentNowAndUsesValidAverageFallback() {
+        assertEquals(420L, BatteryTelemetryReader.selectCurrentProperty(Long.MAX_VALUE, 420L))
+        assertEquals(null, BatteryTelemetryReader.selectCurrentProperty(Long.MAX_VALUE, null))
+    }
+
 }

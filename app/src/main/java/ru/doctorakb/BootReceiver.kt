@@ -12,11 +12,13 @@ import android.util.Log
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        Log.i(TAG, "Boot receiver invoked: action=${intent?.action}")
+        Log.i(TAG, "Boot receiver invoked: action=${intent?.action}, wallTimeMs=${System.currentTimeMillis()}, elapsedRealtimeMs=${android.os.SystemClock.elapsedRealtime()}")
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED &&
             intent?.action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
-        if (!BatteryAlertSettings.isMonitoringEnabled(context)) {
+        val monitoringEnabled = BatteryAlertSettings.isMonitoringEnabled(context)
+        Log.i(TAG, "Boot restore preference checked: enabled=$monitoringEnabled, elapsedRealtimeMs=${android.os.SystemClock.elapsedRealtime()}")
+        if (!monitoringEnabled) {
             Log.i(TAG, "Restore skipped: monitoring was disabled")
             return
         }
@@ -29,7 +31,7 @@ class BootReceiver : BroadcastReceiver() {
             } else {
                 context.startService(serviceIntent)
             }
-            Log.i(TAG, "Requested monitoring restore after boot")
+            Log.i(TAG, "Requested monitoring restore after boot; elapsedRealtimeMs=${android.os.SystemClock.elapsedRealtime()}")
         } catch (failure: RuntimeException) {
             Log.e(TAG, "Platform rejected monitoring restore after boot", failure)
         }

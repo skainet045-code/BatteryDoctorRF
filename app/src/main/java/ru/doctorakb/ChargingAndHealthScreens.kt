@@ -62,7 +62,9 @@ internal fun ChargingAndHealthDetails(
     }
     val session = remember(sessionReadings, resetAfter) {
         sessionReadings.filter {
-            it.recordedAt >= resetAfter && it.status == BatteryManager.BATTERY_STATUS_CHARGING
+            it.recordedAt >= resetAfter && it.plugged &&
+                (it.status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    it.status == BatteryManager.BATTERY_STATUS_FULL)
         }
     }
     val extrema = remember(session) { BatteryHealthAndHistoryLogic.sessionExtrema(session) }
@@ -228,7 +230,7 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, range: Chargi
     val mixedCurrent = rawCurrentValues.any { it < 0.0 } && rawCurrentValues.any { it > 0.0 }
     val currentTopLabel = if (dischargeOnly) "Пик расхода" else "Макс"
     val currentBottomLabel = when {
-        dischargeOnly -> "Покой"
+        dischargeOnly -> "Мин. расход"
         mixedCurrent -> "Пик разряда"
         else -> "Мин"
     }

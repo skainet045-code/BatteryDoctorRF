@@ -66,6 +66,7 @@ object BatteryHealthCalculator {
         val startCounter = session.startCounterMicroAh ?: return null
         val endCounter = session.endCounterMicroAh ?: return null
         if (session.startPercent !in 0..100 || endPercent !in 0..100) return null
+        if (startCounter <= 0L || endCounter <= startCounter) return null
         val deltaPercent = endPercent - session.startPercent
         if (deltaPercent < MIN_QUALIFYING_SOC_DELTA) return null
         val deltaMicroAh = endCounter - startCounter

@@ -22,7 +22,9 @@ object BatteryTelemetryManager {
     private const val BATTERY_STATUS_DISCHARGING = 3
 
     fun toMilliAmps(rawCurrent: Long?, unit: CurrentUnit = CurrentUnit.AUTO): Double? {
-        if (rawCurrent == null || rawCurrent == Long.MIN_VALUE) return null
+        if (rawCurrent == null || rawCurrent == Long.MIN_VALUE ||
+            abs(rawCurrent.toDouble()) > MAX_RAW_CURRENT.toDouble()
+        ) return null
         val magnitude = abs(rawCurrent.toDouble())
         val result = when (unit) {
             CurrentUnit.AUTO -> if (magnitude <= AUTO_MILLIAMP_LIMIT) rawCurrent.toDouble()

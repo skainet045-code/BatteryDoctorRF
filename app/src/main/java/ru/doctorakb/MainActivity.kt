@@ -220,15 +220,25 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     fun startMonitoringService() {
-        val intent = Intent(context, BatteryMonitorService::class.java)
-            .setAction(BatteryMonitorService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(intent)
-        } else {
-            context.startService(intent)
-        }
         BatteryAlertSettings.setMonitoringEnabled(context, true)
-        monitoring = true
+        try {
+            val intent = Intent(context, BatteryMonitorService::class.java)
+                .setAction(BatteryMonitorService.ACTION_START)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            monitoring = true
+        } catch (failure: RuntimeException) {
+            BatteryAlertSettings.setMonitoringEnabled(context, false)
+            monitoring = false
+            Toast.makeText(
+                context,
+                "Не удалось запустить мониторинг: ${failure.message ?: "ошибка Android"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -271,6 +281,11 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
     }
 
     LaunchedEffect(context) {
+        // The user may close and reopen the UI while monitoring should stay enabled.
+        // Reconcile the persisted preference with the foreground service on launch.
+        if (BatteryAlertSettings.isMonitoringEnabled(context)) {
+            startMonitoringService()
+        }
         if (settings.autoStartOnPower) PowerAutoStart.schedule(context)
         val lifecycleOwner = context as? LifecycleOwner ?: return@LaunchedEffect
         var lastObservedCyclesRefreshAt = 0L
@@ -735,7 +750,7 @@ private fun ControlScreen(
         onSettingsChange(settings.copy(voiceAlertsEnabled = it))
     }
     Text(
-        "Русская речь при достижении установленного предела заряда (по умолчанию 80%) и при перегреве. Работает, когда включён мониторинг и доступны голосовые данные русского языка.",
+        "Русская речь при низком заряде, достижении установленного предела зарядки и перегреве. Работает, когда включён мониторинг и доступны голосовые данные русского языка.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
     )
     Text(

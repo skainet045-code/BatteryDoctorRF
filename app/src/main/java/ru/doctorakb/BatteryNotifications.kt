@@ -14,6 +14,7 @@ object BatteryNotifications {
     const val MONITOR_CHANNEL_ID = "battery_monitoring"
     private const val ALERT_CHANNEL_ID = "battery_alerts_silent_v2"
     const val MONITOR_NOTIFICATION_ID = 41
+    const val BOOT_RESTORED_NOTIFICATION_ID = 42
     private const val ALERT_LOW_ID = 101
     private const val ALERT_HIGH_ID = 102
     private const val ALERT_TEMPERATURE_ID = 103
@@ -127,6 +128,21 @@ object BatteryNotifications {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }
         return builder.build()
+    }
+
+    fun buildBootRestored(context: Context): Notification {
+        val openIntent = PendingIntent.getActivity(
+            context, 504, Intent(context, MainActivity::class.java), pendingIntentFlags()
+        )
+        return Notification.Builder(context, MONITOR_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
+            .setContentTitle("Мониторинг запущен")
+            .setContentText("Мониторинг аккумулятора восстановлен после перезагрузки телефона.")
+            .setContentIntent(openIntent)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
     }
 
     private fun formatMinutes(minutes: Long): String {

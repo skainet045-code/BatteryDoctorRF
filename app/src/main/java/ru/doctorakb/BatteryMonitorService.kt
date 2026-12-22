@@ -388,7 +388,7 @@ class BatteryMonitorService : Service() {
                 )
                 if (!firstSuccessfulSampleLogged) {
                     firstSuccessfulSampleLogged = true
-                    Log.i(TAG, "First battery telemetry sample read; temperatureTenthsC=${reading.temperatureTenthsC}, elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
+                    Log.i(TAG, "First battery telemetry sample read; temperatureTenthsC=${reading.temperatureC}, elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
                 }
                 sampleMutex.withLock {
                     store.record(reading)

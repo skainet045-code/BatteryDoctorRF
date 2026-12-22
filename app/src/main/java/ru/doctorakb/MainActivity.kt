@@ -674,6 +674,17 @@ private fun SummaryRow(label: String, value: String) {
 }
 
 @Composable
+private fun SettingsSectionHeader(title: String) {
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        HorizontalDivider()
+    }
+}
+
+@Composable
 private fun ControlScreen(
     monitoring: Boolean,
     settings: BatteryAlertSettings,

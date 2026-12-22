@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.util.Log
 import androidx.glance.appwidget.updateAll
@@ -46,11 +47,21 @@ class BatteryMonitorService : Service() {
     private var receiverRegistered = false
     private var screenReceiverRegistered = false
     private var powerReceiverRegistered = false
+    private var ringerModeReceiverRegistered = false
     private var explicitStopRequested = false
     private var startedAutomaticallyByPower = false
     private var hasEnteredForeground = false
     @Volatile private var shutdownCleanupCompleted = false
     @Volatile private var lastForegroundNotification: android.app.Notification? = null
+
+    private val ringerModeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!isVoiceAlertsAllowed()) {
+                synchronized(speechLock) { pendingSpeechAlerts.clear() }
+                textToSpeech?.stop()
+            }
+        }
+    }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -142,6 +153,14 @@ class BatteryMonitorService : Service() {
         idleDrainTracker = IdleDrainTracker(applicationContext)
         screenOff = !(getSystemService(PowerManager::class.java)?.isInteractive ?: true)
         BatteryNotifications.createChannels(this)
+        val ringerModeFilter = IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(ringerModeReceiver, ringerModeFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(ringerModeReceiver, ringerModeFilter)
+        }
+        ringerModeReceiverRegistered = true
         speechClosed = false
         textToSpeech = TextToSpeech(applicationContext) { status ->
             if (status != TextToSpeech.SUCCESS || speechClosed) {
@@ -378,7 +397,11 @@ class BatteryMonitorService : Service() {
         }
     }
 
+    private fun isVoiceAlertsAllowed(): Boolean =
+        getSystemService(AudioManager::class.java)?.ringerMode == AudioManager.RINGER_MODE_NORMAL
+
     private fun speakAlert(message: String) {
+        if (!isVoiceAlertsAllowed()) return
         val shouldSpeakNow = synchronized(speechLock) {
             if (speechClosed) {
                 false
@@ -411,7 +434,7 @@ class BatteryMonitorService : Service() {
     }
 
     private fun speakNow(message: String) {
-        if (!speechReady || speechClosed) return
+        if (!speechReady || speechClosed || !isVoiceAlertsAllowed()) return
         val result = textToSpeech?.speak(
             message,
             TextToSpeech.QUEUE_ADD,
@@ -452,6 +475,10 @@ class BatteryMonitorService : Service() {
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
+        }
+        if (ringerModeReceiverRegistered) {
+            runCatching { unregisterReceiver(ringerModeReceiver) }
+            ringerModeReceiverRegistered = false
         }
         super.onDestroy()
     }

@@ -134,7 +134,7 @@ object BatteryNotifications {
         val openIntent = PendingIntent.getActivity(
             context, 504, Intent(context, MainActivity::class.java), pendingIntentFlags()
         )
-        return Notification.Builder(context, MONITOR_CHANNEL_ID)
+        val builder = Notification.Builder(context, MONITOR_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle("Мониторинг запущен автоматически")
             .setContentText("Мониторинг аккумулятора восстановлен системой.")
@@ -143,7 +143,10 @@ object BatteryNotifications {
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
     }
 
     private fun formatMinutes(minutes: Long): String {

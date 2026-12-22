@@ -1,11 +1,8 @@
 package ru.doctorakb
 
-import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 
 /**
@@ -14,15 +11,11 @@ import android.util.Log
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent?.action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) return
         if (!BatteryAlertSettings.isMonitoringEnabled(context)) {
-            Log.i(TAG, "Boot restore skipped: monitoring was disabled")
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Log.w(TAG, "Boot restore skipped: notification permission is missing")
+            Log.i(TAG, "Restore skipped: monitoring was disabled")
             return
         }
 
@@ -35,10 +28,8 @@ class BootReceiver : BroadcastReceiver() {
                 context.startService(serviceIntent)
             }
             Log.i(TAG, "Requested monitoring restore after boot")
-        } catch (failure: IllegalStateException) {
+        } catch (failure: RuntimeException) {
             Log.e(TAG, "Platform rejected monitoring restore after boot", failure)
-        } catch (failure: SecurityException) {
-            Log.e(TAG, "Permission denied while restoring monitoring after boot", failure)
         }
     }
 

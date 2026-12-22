@@ -709,9 +709,6 @@ private fun ControlScreen(
     AlertSwitch("Инвертировать знак тока", settings.invertCurrentSign) {
         onSettingsChange(settings.copy(invertCurrentSign = it))
     }
-    AlertSwitch("Усиленный звук при перегреве", settings.alarmScreenEnabled) {
-        onSettingsChange(settings.copy(alarmScreenEnabled = it))
-    }
     Text(
         "Знак в автоматическом режиме определяется по статусу батареи; инверсия нужна только для OEM-прошивок с обратной полярностью.",
         style = MaterialTheme.typography.bodySmall,
@@ -750,7 +747,7 @@ private fun ControlScreen(
         onSettingsChange(settings.copy(voiceAlertsEnabled = it))
     }
     Text(
-        "Русская речь при низком заряде, достижении установленного предела зарядки и перегреве. Работает, когда включён мониторинг и доступны голосовые данные русского языка.",
+        "Русский голос озвучивает низкий заряд, достижение предела зарядки, перегрев и полную зарядку. Системный звук будильника не используется; нужен установленный русский голосовой пакет.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary
     )
     Text(

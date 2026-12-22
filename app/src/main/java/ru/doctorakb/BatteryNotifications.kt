@@ -180,7 +180,7 @@ object BatteryNotifications {
                     // Use the ordinary notification channel here: the alarm channel can
                     // play a system alarm tone that is too persistent for a charge threshold.
                 )
-                spokenMessages += "Достигнут установленный предел зарядки: $percent процентов."
+                spokenMessages += BatteryAlertLogic.highChargeSpokenMessage(percent)
             }
         } else {
             clearLatchIfDisabled(prefs, "latch_low", settings.lowBatteryEnabled)
@@ -200,7 +200,7 @@ object BatteryNotifications {
                     "Повышенная температура АКБ",
                     "Температура батареи достигла ${temperature.toInt()} °C."
                 )
-                spokenMessages += "Внимание. Высокая температура аккумулятора: ${temperature.toInt()} градусов."
+                spokenMessages += BatteryAlertLogic.highTemperatureSpokenMessage(temperature.toInt())
             }
         } else clearLatchIfDisabled(prefs, "latch_hot", settings.highTemperatureEnabled)
 
@@ -217,7 +217,7 @@ object BatteryNotifications {
                 "Батарея полностью заряжена",
                 "Устройство сообщило о завершении зарядки."
             )
-            spokenMessages += "Аккумулятор полностью заряжен."
+            spokenMessages += BatteryAlertLogic.fullChargeSpokenMessage()
         }
         return spokenMessages
     }

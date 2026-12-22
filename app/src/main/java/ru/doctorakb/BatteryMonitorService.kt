@@ -50,6 +50,7 @@ class BatteryMonitorService : Service() {
     private var startedAutomaticallyByPower = false
     private var hasEnteredForeground = false
     @Volatile private var shutdownCleanupCompleted = false
+    @Volatile private var componentsInitialized = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -105,11 +106,21 @@ class BatteryMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // Notification channels are the only prerequisite for immediate foreground
+        // promotion. Keep database, sensor and TTS initialization out of this phase.
+        BatteryNotifications.createChannels(this)
+    }
+
+    /**
+     * Called only after startForeground() has made the service visible to Android.
+     * These dependencies may touch SQLite, binder services, sysfs and the TTS engine.
+     */
+    private fun initializeMonitoringComponents() {
+        if (componentsInitialized) return
         batteryManager = getSystemService(BatteryManager::class.java)
         store = BatteryStore(applicationContext)
         idleDrainTracker = IdleDrainTracker(applicationContext)
         screenOff = !(getSystemService(PowerManager::class.java)?.isInteractive ?: true)
-        BatteryNotifications.createChannels(this)
         speechClosed = false
         textToSpeech = TextToSpeech(applicationContext) { status ->
             if (status != TextToSpeech.SUCCESS || speechClosed) {
@@ -141,6 +152,8 @@ class BatteryMonitorService : Service() {
                 Log.e(TAG, "Could not configure text-to-speech", it)
             }
         }
+        componentsInitialized = true
+        Log.i(TAG, "Monitoring components initialized")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -194,8 +207,10 @@ class BatteryMonitorService : Service() {
                 val serviceJob = checkNotNull(serviceScope.coroutineContext[Job])
                 CoroutineScope(Dispatchers.IO).launch {
                     serviceJob.cancelAndJoin()
-                    runCatching { idleDrainTracker.finish() }
-                    runCatching { store.close() }
+                    if (componentsInitialized) {
+                        runCatching { idleDrainTracker.finish() }
+                        runCatching { store.close() }
+                    }
                     shutdownCleanupCompleted = true
                     BatteryAlertSettings.setMonitoringEnabled(this@BatteryMonitorService, false)
                     if (BatteryAlertSettings.load(applicationContext).autoStartOnPower && !isPowerConnected()) {
@@ -220,23 +235,34 @@ class BatteryMonitorService : Service() {
         BatteryAlertSettings.setMonitoringEnabled(this, true)
         try {
             if (intent?.action == ACTION_BOOT_RESTORE) {
-                // Promote immediately, before reading the database or collecting the first sample.
+                // This notification is intentionally built from lightweight state only.
+                // Promote before opening SQLite, reading sensors or initializing TTS.
                 enterForeground(BatteryNotifications.buildBootRestored(this, ongoing = true))
                 getSystemService(android.app.NotificationManager::class.java).notify(
                     BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
                     BatteryNotifications.buildBootRestored(this, ongoing = false)
                 )
             } else if (!hasEnteredForeground) {
-                // Promote immediately. Building the detailed notification scans recent SQLite
-                // history and must not delay the foreground-service startup deadline.
                 enterForeground(BatteryNotifications.buildStarting(this))
             }
             hasEnteredForeground = true
+            Log.i(TAG, "Foreground promotion completed; action=${intent?.action}")
         } catch (failure: RuntimeException) {
             // Android/OEM policy may reject foreground promotion (for example after boot).
             // Do not leave a stale "monitoring enabled" flag or crash the process.
             Log.e(TAG, "Could not promote battery monitor to foreground", failure)
             BatteryAlertSettings.setMonitoringEnabled(this, false)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        // Defer all non-essential setup until after foreground promotion.
+        try {
+            initializeMonitoringComponents()
+        } catch (failure: RuntimeException) {
+            Log.e(TAG, "Monitoring component initialization failed", failure)
+            BatteryAlertSettings.setMonitoringEnabled(this, false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -389,9 +415,11 @@ class BatteryMonitorService : Service() {
 
     override fun onDestroy() {
         if (!shutdownCleanupCompleted) {
-            runCatching { idleDrainTracker.finish() }
+            if (componentsInitialized) {
+                runCatching { idleDrainTracker.finish() }
+                store.close()
+            }
             serviceScope.cancel()
-            store.close()
             if (explicitStopRequested) BatteryAlertSettings.setMonitoringEnabled(this, false)
         }
         synchronized(speechLock) {

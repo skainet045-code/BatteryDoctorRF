@@ -122,7 +122,7 @@ object BatteryNotifications {
             else -> "Осталось: нет данных"
         }
         val body = "Ток: $current | Напр.: $voltage | Темп.: $temperature | $estimateText"
-        return Notification.Builder(context, MONITOR_CHANNEL_ID)
+        val builder = Notification.Builder(context, MONITOR_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)
             .setContentText(body)
@@ -137,7 +137,10 @@ object BatteryNotifications {
             .addAction(Notification.Action.Builder(
                 android.R.drawable.ic_media_pause, "Остановить", stopIntent
             ).build())
-            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
     }
 
     private fun formatMinutes(minutes: Long): String {
@@ -158,7 +161,10 @@ object BatteryNotifications {
                 triggered = settings.lowBatteryEnabled && percent <= settings.lowBatteryPercent,
                 reset = !settings.lowBatteryEnabled || percent >= settings.lowBatteryPercent + 2
             )
-            if (low) postAlert(manager, context, ALERT_LOW_ID, "Низкий заряд батареи", "Осталось $percent% заряда.")
+            if (low) {
+                postAlert(manager, context, ALERT_LOW_ID, "Низкий заряд батареи", "Осталось $percent% заряда.")
+                BatteryAlertLogic.lowBatterySpokenMessage(percent)?.let(spokenMessages::add)
+            }
 
             val high = transition(
                 prefs, "latch_high",

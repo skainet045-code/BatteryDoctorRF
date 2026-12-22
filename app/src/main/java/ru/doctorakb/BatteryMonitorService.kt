@@ -216,11 +216,10 @@ class BatteryMonitorService : Service() {
         BatteryAlertSettings.setMonitoringEnabled(this, true)
         if (intent?.action == ACTION_BOOT_RESTORE) {
             // Promote immediately, before reading the database or collecting the first sample.
-            val restoredNotification = BatteryNotifications.buildBootRestored(this)
-            enterForeground(restoredNotification)
+            enterForeground(BatteryNotifications.buildBootRestored(this, ongoing = true))
             getSystemService(android.app.NotificationManager::class.java).notify(
                 BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
-                restoredNotification
+                BatteryNotifications.buildBootRestored(this, ongoing = false)
             )
         } else {
             updateForegroundNotification(store.latestReading())

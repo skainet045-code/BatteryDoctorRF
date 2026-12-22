@@ -216,8 +216,15 @@ private fun ChargingHistoryChart(points: List<ChargingGraphPoint>, range: Chargi
     val temperatureRange = chartAxisRange(temperatureValues, 4.0)
     val latestCurrent = rawCurrentValues.lastOrNull()
     val latestTemperature = temperatureValues.lastOrNull()
-    val windowStart = points.first().recordedAt
-    val windowDuration = (points.last().recordedAt - windowStart).coerceAtLeast(1L).toFloat()
+    // Keep the plotted time scale equal to the selected range even when history is sparse.
+    val windowEnd = points.last().recordedAt
+    val windowStart = when (range) {
+        ChargingGraphRange.MINUTES_5 -> windowEnd - 5L * 60_000L
+        ChargingGraphRange.MINUTES_15 -> windowEnd - 15L * 60_000L
+        ChargingGraphRange.HOUR -> windowEnd - 60L * 60_000L
+        ChargingGraphRange.SESSION -> points.first().recordedAt
+    }
+    val windowDuration = (windowEnd - windowStart).coerceAtLeast(1L).toFloat()
     val mixedCurrent = rawCurrentValues.any { it < 0.0 } && rawCurrentValues.any { it > 0.0 }
     val currentTopLabel = if (dischargeOnly) "Пик расхода" else "Макс"
     val currentBottomLabel = when {

@@ -50,6 +50,7 @@ class BatteryMonitorService : Service() {
     private var startedAutomaticallyByPower = false
     private var hasEnteredForeground = false
     @Volatile private var shutdownCleanupCompleted = false
+    @Volatile private var lastForegroundNotification: android.app.Notification? = null
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -94,6 +95,37 @@ class BatteryMonitorService : Service() {
     private fun isPowerConnected(): Boolean {
         val sticky = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         return (sticky?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
+    }
+
+    private val foregroundNotificationWatchdog = object : Runnable {
+        override fun run() {
+            if (explicitStopRequested || !hasEnteredForeground) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+                val notificationsAllowed = notificationManager.areNotificationsEnabled() &&
+                    notificationManager.getNotificationChannel(BatteryNotifications.MONITOR_CHANNEL_ID)
+                        ?.importance != android.app.NotificationManager.IMPORTANCE_NONE
+                val notificationIsVisible = if (!notificationsAllowed) {
+                    true // Respect the user's app/channel notification settings.
+                } else {
+                    runCatching {
+                        notificationManager.activeNotifications.any {
+                            it.id == BatteryNotifications.MONITOR_NOTIFICATION_ID
+                        }
+                    }.onFailure {
+                        Log.w(TAG, "Could not inspect active foreground notification", it)
+                    }.getOrDefault(true)
+                }
+                if (!notificationIsVisible) {
+                    lastForegroundNotification?.let { notification ->
+                        runCatching { enterForeground(notification) }
+                            .onSuccess { Log.i(TAG, "Restored dismissed foreground notification") }
+                            .onFailure { Log.w(TAG, "Could not restore foreground notification", it) }
+                    }
+                }
+            }
+            mainHandler.postDelayed(this, FOREGROUND_NOTIFICATION_CHECK_MS)
+        }
     }
 
     private val periodicSampler = object : Runnable {
@@ -180,6 +212,7 @@ class BatteryMonitorService : Service() {
             if (!explicitStopRequested) {
                 explicitStopRequested = true
                 mainHandler.removeCallbacks(periodicSampler)
+                mainHandler.removeCallbacks(foregroundNotificationWatchdog)
                 if (receiverRegistered) {
                     runCatching { unregisterReceiver(batteryReceiver) }
                     receiverRegistered = false
@@ -232,6 +265,8 @@ class BatteryMonitorService : Service() {
                 enterForeground(BatteryNotifications.buildStarting(this))
             }
             hasEnteredForeground = true
+            mainHandler.removeCallbacks(foregroundNotificationWatchdog)
+            mainHandler.postDelayed(foregroundNotificationWatchdog, FOREGROUND_NOTIFICATION_CHECK_MS)
         } catch (failure: RuntimeException) {
             // Android/OEM policy may reject foreground promotion (for example after boot).
             // Do not leave a stale "monitoring enabled" flag or crash the process.
@@ -331,6 +366,7 @@ class BatteryMonitorService : Service() {
     }
 
     private fun enterForeground(notification: android.app.Notification) {
+        lastForegroundNotification = notification
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 BatteryNotifications.MONITOR_NOTIFICATION_ID,
@@ -403,6 +439,7 @@ class BatteryMonitorService : Service() {
         textToSpeech?.shutdown()
         textToSpeech = null
         mainHandler.removeCallbacks(periodicSampler)
+        mainHandler.removeCallbacks(foregroundNotificationWatchdog)
         mainHandler.removeCallbacks(autoStopAfterDisconnect)
         if (powerReceiverRegistered) {
             runCatching { unregisterReceiver(powerConnectionReceiver) }
@@ -428,6 +465,7 @@ class BatteryMonitorService : Service() {
         const val ACTION_RESET_EXTREMA = "ru.doctorakb.action.RESET_EXTREMA"
         const val KEY_METRICS_RESET_AT = "session_metrics_reset_at"
         private const val SAMPLE_INTERVAL_MS = 60_000L
+        private const val FOREGROUND_NOTIFICATION_CHECK_MS = 1_000L
         private const val AUTO_STOP_DELAY_MS = 60_000L
         private const val MAX_PENDING_SPEECH_ALERTS = 8
         private const val TAG = "BatteryMonitorService"

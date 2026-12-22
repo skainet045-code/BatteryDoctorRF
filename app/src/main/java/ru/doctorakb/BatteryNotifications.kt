@@ -130,17 +130,18 @@ object BatteryNotifications {
         return builder.build()
     }
 
-    fun buildBootRestored(context: Context): Notification {
+    fun buildBootRestored(context: Context, ongoing: Boolean): Notification {
         val openIntent = PendingIntent.getActivity(
             context, 504, Intent(context, MainActivity::class.java), pendingIntentFlags()
         )
         return Notification.Builder(context, MONITOR_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
-            .setContentTitle("Мониторинг запущен")
-            .setContentText("Мониторинг аккумулятора восстановлен после перезагрузки телефона.")
+            .setContentTitle("Мониторинг запущен автоматически")
+            .setContentText("Мониторинг аккумулятора восстановлен системой.")
             .setContentIntent(openIntent)
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setAutoCancel(true)
+            .setCategory(if (ongoing) Notification.CATEGORY_SERVICE else Notification.CATEGORY_STATUS)
+            .setOngoing(ongoing)
+            .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
             .build()
     }

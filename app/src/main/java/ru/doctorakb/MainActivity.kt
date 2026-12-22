@@ -158,6 +158,7 @@ private enum class Screen(val title: String) {
 private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () -> Unit, onEnterNightClock: () -> Unit, onExitNightClock: () -> Unit) {
     val context = LocalContext.current
     var selected by remember { mutableStateOf(Screen.CHARGE) }
+    var navigation by remember { mutableStateOf(NavigationState()) }
     var onboardingStep by remember { mutableStateOf(if (context.getSharedPreferences("doctor_akb_settings", Context.MODE_PRIVATE).getBoolean("onboarding_completed", false)) -1 else 0) }
     var reading by remember { mutableStateOf<BatteryReading?>(null) }
     val screenScope = rememberCoroutineScope()
@@ -337,27 +338,44 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
             topBar = { if (!pipMode && !nightClockMode) TopAppBar(modifier = Modifier.statusBarsPadding(), title = { Text("Доктор АКБ и Зарядки") }) },
             bottomBar = {
                 if (!pipMode && !nightClockMode) NavigationBar {
-                    Screen.entries.forEach { screen ->
-                        NavigationBarItem(
-                            selected = selected == screen,
-                            onClick = { selected = screen },
-                            icon = {
-                                Icon(
-                                    imageVector = when (screen) {
-                                        Screen.CHARGE -> Icons.Default.Bolt
-                                        Screen.HEALTH -> Icons.Default.Favorite
-                                        Screen.CONTROL -> Icons.Default.Tune
-                                        Screen.HISTORY -> Icons.Default.History
-                                    },
-                                    contentDescription = screen.title
-                                )
-                            },
-                            label = { Text(screen.title) }
-                        )
-                    }
+                    NavigationBarItem(
+                        selected = navigation.destination == MainDestination.HOME,
+                        onClick = {
+                            navigation = navigation.selectDestination(MainDestination.HOME)
+                            selected = Screen.CHARGE
+                        },
+                        icon = { Icon(Icons.Default.Bolt, contentDescription = "Главная") },
+                        label = { Text("Главная") }
+                    )
+                    NavigationBarItem(
+                        selected = navigation.destination == MainDestination.STATISTICS,
+                        onClick = {
+                            navigation = navigation.selectDestination(MainDestination.STATISTICS)
+                            selected = if (navigation.statisticsSection == StatisticsSection.HEALTH) Screen.HEALTH else Screen.HISTORY
+                        },
+                        icon = { Icon(Icons.Default.Favorite, contentDescription = "Статистика") },
+                        label = { Text("Статистика") }
+                    )
+                    NavigationBarItem(
+                        selected = navigation.destination == MainDestination.SETTINGS,
+                        onClick = {
+                            navigation = navigation.selectDestination(MainDestination.SETTINGS)
+                            selected = Screen.CONTROL
+                        },
+                        icon = { Icon(Icons.Default.Tune, contentDescription = "Настройки") },
+                        label = { Text("Настройки") }
+                    )
                 }
             }
         ) { padding ->
+            if (!pipMode && !nightClockMode && navigation.destination != MainDestination.HOME) {
+                BackHandler {
+                    navigation.back()?.let {
+                        navigation = it
+                        selected = Screen.CHARGE
+                    }
+                }
+            }
             if (nightClockMode) {
                 NightClockScreen(reading, onExitNightClock, Modifier.padding(padding))
             } else Column(
@@ -368,6 +386,18 @@ private fun DoctorApp(pipMode: Boolean, nightClockMode: Boolean, onEnterPip: () 
                     .padding(if (pipMode) 8.dp else 20.dp),
                 verticalArrangement = Arrangement.spacedBy(if (pipMode) 4.dp else 16.dp)
             ) {
+                if (!pipMode && navigation.destination == MainDestination.STATISTICS) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = {
+                            navigation = navigation.selectStatisticsSection(StatisticsSection.HEALTH)
+                            selected = Screen.HEALTH
+                        }) { Text("Здоровье АКБ") }
+                        TextButton(onClick = {
+                            navigation = navigation.selectStatisticsSection(StatisticsSection.HISTORY)
+                            selected = Screen.HISTORY
+                        }) { Text("История") }
+                    }
+                }
                 if (pipMode) {
                     PictureInPictureBatteryOverlay(reading)
                 } else when (selected) {
@@ -504,15 +534,38 @@ private fun ChargeScreen(
     onEnterNightClock: () -> Unit
 ) {
     val percent = reading?.percent
-    Text("Текущий заряд", style = MaterialTheme.typography.titleLarge)
-    Text(
-        text = if (percent == null) "Нет данных" else "$percent%",
-        style = MaterialTheme.typography.displayLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold
-    )
-    if (percent != null) {
-        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Заряд батареи", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = if (percent == null) "Нет данных" else "$percent%",
+                    style = MaterialTheme.typography.displayLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    when {
+                        reading == null -> "Нет данных"
+                        reading.status == BatteryManager.BATTERY_STATUS_FULL -> "Полностью заряжен"
+                        reading.charging -> "Заряжается"
+                        reading.plugged -> "Питание подключено"
+                        else -> "Разряжается"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            if (percent != null) {
+                LinearProgressIndicator(
+                    progress = { percent / 100f },
+                    modifier = Modifier.fillMaxWidth().height(8.dp)
+                )
+            }
+        }
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -637,7 +690,8 @@ private fun ControlScreen(
     backupMessage: String?,
     onShareDiagnostics: () -> Unit
 ) {
-    Text("Контроль и уведомления", style = MaterialTheme.typography.headlineSmall)
+    Text("Настройки", style = MaterialTheme.typography.headlineSmall)
+    SettingsSectionHeader("Диагностика и резервная копия")
     Text("Диагностический отчёт", style = MaterialTheme.typography.titleLarge)
     Text(
         "Сводка технических параметров устройства и доступности датчиков. Отчёт формируется локально и передаётся только после вашего нажатия.",
@@ -656,6 +710,7 @@ private fun ControlScreen(
         Button(onClick = onImportBackup) { Text("Импорт JSON") }
     }
     backupMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
+    SettingsSectionHeader("Мониторинг и измерения")
     InfoCard("Мониторинг", if (monitoring) "Активен" else "Остановлен")
     Button(onClick = if (monitoring) onStop else onStart) {
         Text(if (monitoring) "Остановить мониторинг" else "Запустить мониторинг")
@@ -718,7 +773,7 @@ private fun ControlScreen(
         ignoringOptimizations = batteryOptimizationIgnored,
         onOpenSettings = onOpenBatteryOptimization
     )
-    Text("Пороги оповещений", style = MaterialTheme.typography.titleLarge)
+    SettingsSectionHeader("Пороги и оповещения")
     AlertSwitch("Низкий уровень заряда", settings.lowBatteryEnabled) {
         onSettingsChange(settings.copy(lowBatteryEnabled = it))
     }
@@ -793,5 +848,4 @@ private fun formatDuration(minutes: Long): String {
 
 internal fun formatTime(timestamp: Long): String =
     SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))
-
 

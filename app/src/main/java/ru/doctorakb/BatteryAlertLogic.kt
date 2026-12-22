@@ -21,4 +21,7 @@ object BatteryAlertLogic {
         }
         return BatteryAlertTransition(shouldNotify = false, nextActive = wasActive)
     }
+
+    fun lowBatterySpokenMessage(percent: Int?): String? =
+        percent?.let { "Низкий заряд аккумулятора: осталось $it процентов." }
 }

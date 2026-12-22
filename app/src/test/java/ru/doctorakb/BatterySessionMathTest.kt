@@ -43,4 +43,11 @@ class BatterySessionMathTest {
         assertEquals(100, BatterySessionMath.healthPercent(5_500.0, 5_000))
         assertNull(BatterySessionMath.healthPercent(4_500.0, null))
     }
+    @Test
+    fun rejectsNonPositiveAndImplausibleChargeCounters() {
+        assertNull(BatterySessionMath.estimateCapacityMah(0L, 1_000_000L, 50, 80))
+        assertNull(BatterySessionMath.estimateCapacityMah(-1L, 1_000_000L, 50, 80))
+        assertNull(BatterySessionMath.estimateCapacityMah(1_000_000L, Long.MAX_VALUE, 50, 80))
+    }
+
 }

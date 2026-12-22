@@ -130,6 +130,33 @@ object BatteryNotifications {
         return builder.build()
     }
 
+    /** Lightweight first notification: foreground promotion must not wait on SQLite or history scans. */
+    fun buildStarting(context: Context): Notification {
+        val openIntent = PendingIntent.getActivity(
+            context, 505, Intent(context, MainActivity::class.java), pendingIntentFlags()
+        )
+        val stopIntent = PendingIntent.getService(
+            context, 502,
+            Intent(context, BatteryMonitorService::class.java).setAction(BatteryMonitorService.ACTION_STOP),
+            pendingIntentFlags()
+        )
+        val builder = Notification.Builder(context, MONITOR_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
+            .setContentTitle("Мониторинг аккумулятора запущен")
+            .setContentText("Получаем первые показания батареи.")
+            .setContentIntent(openIntent)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_pause, "Остановить", stopIntent
+            ).build())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        return builder.build()
+    }
+
     fun buildBootRestored(context: Context, ongoing: Boolean): Notification {
         val openIntent = PendingIntent.getActivity(
             context, 504, Intent(context, MainActivity::class.java), pendingIntentFlags()

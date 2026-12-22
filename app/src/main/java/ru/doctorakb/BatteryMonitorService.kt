@@ -172,7 +172,7 @@ class BatteryMonitorService : Service() {
             // A notification action can recreate a process-dead service. In that case
             // continue through normal startup instead of leaving an idle foreground service.
             if (MonitoringCommandPolicy.shouldReturnAfterReset(hasEnteredForeground)) {
-                updateForegroundNotification(store.latestReading())
+                // Resetting chart extrema does not change the foreground notification content.
                 return START_STICKY
             }
         }
@@ -226,8 +226,10 @@ class BatteryMonitorService : Service() {
                     BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
                     BatteryNotifications.buildBootRestored(this, ongoing = false)
                 )
-            } else {
-                updateForegroundNotification(store.latestReading())
+            } else if (!hasEnteredForeground) {
+                // Promote immediately. Building the detailed notification scans recent SQLite
+                // history and must not delay the foreground-service startup deadline.
+                enterForeground(BatteryNotifications.buildStarting(this))
             }
             hasEnteredForeground = true
         } catch (failure: RuntimeException) {

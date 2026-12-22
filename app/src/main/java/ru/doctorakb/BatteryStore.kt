@@ -151,7 +151,8 @@ class BatteryStore(context: Context) :
         """.trimIndent(),
         null
     ).use { cursor ->
-        if (!cursor.moveToFirst()) null else cursor.toBatteryReading()
+        if (!cursor.moveToFirst()) null
+        else cursor.toBatteryReading(BatteryAlertSettings.load(appContext))
     }
 
     fun recentSessions(limit: Int = 50): List<ChargeSession> {
@@ -173,6 +174,7 @@ class BatteryStore(context: Context) :
     /** Returns only saved sensor samples from the requested time window, oldest first. */
     fun recentReadingsSince(timestamp: Long, limit: Int = 2_000): List<BatteryReading> {
         val safeLimit = limit.coerceIn(1, 20_000)
+        val settings = BatteryAlertSettings.load(appContext)
         return readableDatabase.rawQuery(
             """
             SELECT recorded_at, percent, temperature_c, voltage_mv, current_ua,
@@ -185,7 +187,7 @@ class BatteryStore(context: Context) :
             arrayOf(timestamp.toString())
         ).use { cursor ->
             buildList {
-                while (cursor.moveToNext()) add(cursor.toBatteryReading())
+                while (cursor.moveToNext()) add(cursor.toBatteryReading(settings))
             }.asReversed()
         }
     }
@@ -289,8 +291,7 @@ class BatteryStore(context: Context) :
         if (value == null) putNull(key) else put(key, value)
     }
 
-    private fun Cursor.toBatteryReading(): BatteryReading {
-        val settings = BatteryAlertSettings.load(appContext)
+    private fun Cursor.toBatteryReading(settings: BatteryAlertSettings): BatteryReading {
         return BatteryReading(
             recordedAt = getLong(0),
             percent = intOrNull(1),

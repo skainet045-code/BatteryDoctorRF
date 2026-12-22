@@ -14,6 +14,7 @@ import kotlin.math.abs
  */
 object BatteryTelemetryManager {
     const val AUTO_MILLIAMP_LIMIT = 15_000L
+    const val MAX_RAW_CURRENT = 20_000_000L
 
     fun isSupportedCurrentUnitName(value: String): Boolean =
         CurrentUnit.values().any { it.name == value }

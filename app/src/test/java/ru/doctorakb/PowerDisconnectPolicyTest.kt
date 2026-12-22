@@ -34,4 +34,10 @@ class PowerDisconnectPolicyTest {
             )
         )
     }
+    @Test
+    fun resetActionReturnsOnlyWhenServiceIsAlreadyForeground() {
+        assertTrue(MonitoringCommandPolicy.shouldReturnAfterReset(hasEnteredForeground = true))
+        assertFalse(MonitoringCommandPolicy.shouldReturnAfterReset(hasEnteredForeground = false))
+    }
+
 }

@@ -8,14 +8,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.provider.Settings
 import android.os.BatteryManager
 
 object BatteryNotifications {
     const val MONITOR_CHANNEL_ID = "battery_monitoring"
-    private const val ALERT_CHANNEL_ID = "battery_alerts"
-    private const val ALARM_CHANNEL_ID = "battery_alarm_sound"
+    private const val ALERT_CHANNEL_ID = "battery_alerts_silent_v2"
     const val MONITOR_NOTIFICATION_ID = 41
     private const val ALERT_LOW_ID = 101
     private const val ALERT_HIGH_ID = 102
@@ -33,21 +30,10 @@ object BatteryNotifications {
         manager.createNotificationChannel(NotificationChannel(
             ALERT_CHANNEL_ID, "Оповещения аккумулятора", NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Оповещения о заряде, температуре и завершении зарядки"
-            enableVibration(true)
-        })
-        manager.createNotificationChannel(NotificationChannel(
-            ALARM_CHANNEL_ID, "Звуковая тревога аккумулятора", NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "Усиленный звуковой сигнал при высокой температуре АКБ"
-            enableVibration(true)
-            setSound(
-                Settings.System.DEFAULT_ALARM_ALERT_URI,
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
+            description = "Беззвучные уведомления с голосовым оповещением на русском языке"
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
         })
     }
 
@@ -196,8 +182,7 @@ object BatteryNotifications {
                 postAlert(
                     manager, context, ALERT_TEMPERATURE_ID,
                     "Повышенная температура АКБ",
-                    "Температура батареи достигла ${temperature.toInt()} °C.",
-                    alarmSound = settings.alarmScreenEnabled
+                    "Температура батареи достигла ${temperature.toInt()} °C."
                 )
                 spokenMessages += "Внимание. Высокая температура аккумулятора: ${temperature.toInt()} градусов."
             }
@@ -210,11 +195,14 @@ object BatteryNotifications {
             reset = !settings.fullChargeEnabled || !reading.plugged ||
                 reading.status != BatteryManager.BATTERY_STATUS_FULL
         )
-        if (full) postAlert(
-            manager, context, ALERT_FULL_ID,
-            "Батарея полностью заряжена",
-            "Устройство сообщило о завершении зарядки."
-        )
+        if (full) {
+            postAlert(
+                manager, context, ALERT_FULL_ID,
+                "Батарея полностью заряжена",
+                "Устройство сообщило о завершении зарядки."
+            )
+            spokenMessages += "Аккумулятор полностью заряжен."
+        }
         return spokenMessages
     }
 
@@ -242,8 +230,7 @@ object BatteryNotifications {
         context: Context,
         id: Int,
         title: String,
-        message: String,
-        alarmSound: Boolean = false
+        message: String
     ) {
         val alarmIntent = PendingIntent.getActivity(
             context, 701 + id,
@@ -253,13 +240,13 @@ object BatteryNotifications {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             pendingIntentFlags()
         )
-        val builder = Notification.Builder(context, if (alarmSound) ALARM_CHANNEL_ID else ALERT_CHANNEL_ID)
+        val builder = Notification.Builder(context, ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_charging)
             .setContentTitle(title)
             .setContentText(message)
             .setContentIntent(alarmIntent)
             .setAutoCancel(true)
-            .setCategory(Notification.CATEGORY_ALARM)
+            .setCategory(Notification.CATEGORY_STATUS)
         manager.notify(id, builder.build())
     }
 

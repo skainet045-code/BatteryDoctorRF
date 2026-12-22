@@ -170,6 +170,16 @@ object BatteryNotifications {
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)
             .setOnlyAlertOnce(true)
+        if (ongoing) {
+            val stopIntent = PendingIntent.getService(
+                context, 502,
+                Intent(context, BatteryMonitorService::class.java).setAction(BatteryMonitorService.ACTION_STOP),
+                pendingIntentFlags()
+            )
+            builder.addAction(Notification.Action.Builder(
+                android.R.drawable.ic_media_pause, "Остановить", stopIntent
+            ).build())
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }

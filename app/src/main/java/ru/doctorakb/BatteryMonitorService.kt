@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.media.AudioAttributes
 import android.speech.tts.TextToSpeech
 import android.util.Log
@@ -52,6 +53,8 @@ class BatteryMonitorService : Service() {
     @Volatile private var shutdownCleanupCompleted = false
     @Volatile private var componentsInitialized = false
     @Volatile private var lastForegroundNotification: android.app.Notification? = null
+    @Volatile private var firstReadingLogged = false
+    @Volatile private var firstSuccessfulSampleLogged = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -138,9 +141,11 @@ class BatteryMonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Log.i(TAG, "Service onCreate; wallTimeMs=${System.currentTimeMillis()}, elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
         // Notification channels are the only prerequisite for immediate foreground
         // promotion. Keep database, sensor and TTS initialization out of this phase.
         BatteryNotifications.createChannels(this)
+        Log.i(TAG, "Notification channels ready; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
     }
 
     /**
@@ -149,6 +154,7 @@ class BatteryMonitorService : Service() {
      */
     private fun initializeMonitoringComponents() {
         if (componentsInitialized) return
+        Log.i(TAG, "Monitoring component initialization started; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
         batteryManager = getSystemService(BatteryManager::class.java)
         store = BatteryStore(applicationContext)
         idleDrainTracker = IdleDrainTracker(applicationContext)
@@ -185,10 +191,11 @@ class BatteryMonitorService : Service() {
             }
         }
         componentsInitialized = true
-        Log.i(TAG, "Monitoring components initialized")
+        Log.i(TAG, "Monitoring components initialized; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.i(TAG, "onStartCommand entered: action=${intent?.action}, flags=$flags, startId=$startId, wallTimeMs=${System.currentTimeMillis()}, elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
         // Once shutdown starts, reject any late start/reset command. The service scope is
         // being cancelled and the cleanup coroutine owns the final stopSelf call.
         if (explicitStopRequested && intent?.action != ACTION_STOP) {
@@ -270,18 +277,21 @@ class BatteryMonitorService : Service() {
             if (intent?.action == ACTION_BOOT_RESTORE) {
                 // This notification is intentionally built from lightweight state only.
                 // Promote before opening SQLite, reading sensors or initializing TTS.
+                Log.i(TAG, "Boot restore: promoting to foreground; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
                 enterForeground(BatteryNotifications.buildBootRestored(this, ongoing = true))
+                Log.i(TAG, "Boot restore: startForeground returned; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
                 getSystemService(android.app.NotificationManager::class.java).notify(
                     BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
                     BatteryNotifications.buildBootRestored(this, ongoing = false)
                 )
+                Log.i(TAG, "Boot restored notification posted; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
             } else if (!hasEnteredForeground) {
                 enterForeground(BatteryNotifications.buildStarting(this))
             }
             hasEnteredForeground = true
             mainHandler.removeCallbacks(foregroundNotificationWatchdog)
             mainHandler.postDelayed(foregroundNotificationWatchdog, FOREGROUND_NOTIFICATION_CHECK_MS)
-            Log.i(TAG, "Foreground promotion completed; action=${intent?.action}")
+            Log.i(TAG, "Foreground promotion completed; action=${intent?.action}, elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
         } catch (failure: RuntimeException) {
             // Android/OEM policy may reject foreground promotion (for example after boot).
             // Do not leave a stale "monitoring enabled" flag or crash the process.
@@ -302,9 +312,11 @@ class BatteryMonitorService : Service() {
             return START_NOT_STICKY
         }
 
+        Log.i(TAG, "Registering battery and system receivers; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
         val sticky = registerBatteryReceiverIfNeeded()
         registerScreenReceiverIfNeeded()
         registerPowerReceiverIfNeeded()
+        Log.i(TAG, "Receivers registered; stickyBatteryIntentPresent=${sticky != null}, elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
         if (sticky != null) recordReading(sticky)
         mainHandler.removeCallbacks(periodicSampler)
         mainHandler.postDelayed(periodicSampler, SAMPLE_INTERVAL_MS)
@@ -358,6 +370,10 @@ class BatteryMonitorService : Service() {
     }
 
     private fun recordReading(intent: Intent) {
+        if (!firstReadingLogged) {
+            firstReadingLogged = true
+            Log.i(TAG, "First battery reading received; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
+        }
         // BatteryManager and optional sysfs reads may involve binder and filesystem I/O.
         // Keep them off the main thread used by broadcast receivers.
         val batteryIntent = Intent(intent)
@@ -370,6 +386,10 @@ class BatteryMonitorService : Service() {
                     intent = batteryIntent,
                     settings = telemetrySettings
                 )
+                if (!firstSuccessfulSampleLogged) {
+                    firstSuccessfulSampleLogged = true
+                    Log.i(TAG, "First battery telemetry sample read; temperatureTenthsC=${reading.temperatureTenthsC}, elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
+                }
                 sampleMutex.withLock {
                     store.record(reading)
                     idleDrainTracker.record(reading, screenOff)
@@ -382,7 +402,10 @@ class BatteryMonitorService : Service() {
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
+                if (!firstSuccessfulSampleLogged) {
+                    Log.w(TAG, "Battery telemetry sample failed before first successful read; elapsedRealtimeMs=${SystemClock.elapsedRealtime()}", failure)
+                }
                 // A single unavailable/invalid sample must not terminate monitoring.
             }
         }

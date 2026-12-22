@@ -199,6 +199,8 @@ class BatteryMonitorService : Service() {
                     }
                     withContext(Dispatchers.Main.immediate) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
+                        getSystemService(android.app.NotificationManager::class.java)
+                            .cancel(BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID)
                         // A repeated or late start command may advance startId during cleanup.
                         // Stop unconditionally after shutdown has fully completed.
                         stopSelf()
@@ -212,7 +214,17 @@ class BatteryMonitorService : Service() {
             return START_NOT_STICKY
         }
         BatteryAlertSettings.setMonitoringEnabled(this, true)
-        updateForegroundNotification(store.latestReading())
+        if (intent?.action == ACTION_BOOT_RESTORE) {
+            // Promote immediately, before reading the database or collecting the first sample.
+            val restoredNotification = BatteryNotifications.buildBootRestored(this)
+            enterForeground(restoredNotification)
+            getSystemService(android.app.NotificationManager::class.java).notify(
+                BatteryNotifications.BOOT_RESTORED_NOTIFICATION_ID,
+                restoredNotification
+            )
+        } else {
+            updateForegroundNotification(store.latestReading())
+        }
         hasEnteredForeground = true
 
         val sticky = registerBatteryReceiverIfNeeded()
@@ -301,7 +313,10 @@ class BatteryMonitorService : Service() {
         }
     }
     private fun updateForegroundNotification(reading: BatteryReading?) {
-        val notification = BatteryNotifications.buildOngoing(this, reading)
+        enterForeground(BatteryNotifications.buildOngoing(this, reading))
+    }
+
+    private fun enterForeground(notification: android.app.Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 BatteryNotifications.MONITOR_NOTIFICATION_ID,
